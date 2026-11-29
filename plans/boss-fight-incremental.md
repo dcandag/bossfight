@@ -13,7 +13,7 @@ A browser game. Click to hit a random boss. Beat it, earn money, buy upgrades, f
 3. No attack speed upgrade in v1. All damage to the Boss comes from clicks. See docs/adr/0002-drop-attack-speed.md.
 4. The boss attacks you in response to your clicks, every Nth click. N is set per boss type (e.g. 2 = fast, 6 = slow) and does not change with level. Your Max HP and Defense reduce that damage. No timers. See docs/adr/0003-boss-attacks-on-clicks.md and 0004-per-boss-attack-interval.md.
 5. If your HP reaches 0 you lose the fight: you keep your money and upgrades, drop back one boss level (minimum 1), and your HP is reset. See docs/adr/0001-defeat-drops-one-level.md.
-6. "Random boss" = a random pick (never the same boss twice in a row) from the v1.0 roster of 4 bosses in docs/boss-roster.md (ADR-0013, ADR-0036). Each has an emoji, name, own counter-attack interval N, and HP and damage multipliers. Types are deliberately unequal. Base HP and damage come from the boss level (+1 each win).
+6. "Random boss" = a random pick (never the same boss twice in a row) from the v1.0 roster of 6 bosses in docs/boss-roster.md (ADR-0013, ADR-0036, ADR-0038, ADR-0039). Each has an emoji, name, own counter-attack interval N, and HP and damage multipliers. Types are deliberately unequal. Base HP and damage come from the boss level (+1 each win).
 7. "Multiple weapons" = a shop of 9 weapons (docs/weapons.md): Sword, Spear, Lance, Bow, Crossbow, Boulder Catapult, Missiles, Asteroid Catapult, Planet Catapult. Each can be bought many times; you own a count of each, and damage adds up (ADR-0006). No equipping.
 8. Money is the main currency; Diamonds are a second currency from Prestige (ADR-0007). Upgrade and weapon costs grow about 1.15x per level or copy.
 9. Save is one localStorage key with a version number (ADR-0023). Autosaves every 10 seconds and after each Victory, Prestige and purchase.
@@ -66,7 +66,7 @@ bossfight/
 
 ## Steps
 1. Scaffold Vite + TypeScript project; add Vitest, Playwright and `break_infinity.js`.
-2. Write `config.ts` (4 bosses, 9 weapons per docs/weapons.md, upgrade definitions, 21 skill tree nodes per docs/skill-tree.md) and `state.ts`.
+2. Write `config.ts` (6 bosses, 9 weapons per docs/weapons.md, upgrade definitions, 21 skill tree nodes per docs/skill-tree.md) and `state.ts`.
 3. Write `logic.ts` with unit tests (scaling, crit, defense, costs).
 4. Build the UI: boss emoji + HP bar, player HP bar, money, level, click area.
 5. Wire click attacks and the turn engine (boss counter-attacks every Nth click).

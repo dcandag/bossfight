@@ -258,7 +258,7 @@ test.describe('prestige and skill tree', () => {
       s.weapons.sword = 3;
     });
 
-  test('prestige is locked before level 20', async ({ page }) => {
+  test('prestige is locked before level 5', async ({ page }) => {
     await open(page);
     await page.getByTestId('tab-prestige').click();
     await expect(page.getByTestId('prestige-btn')).toBeDisabled();
@@ -278,6 +278,8 @@ test.describe('prestige and skill tree', () => {
     await expect(page.getByTestId('diamonds')).toHaveText('4');
     await page.getByTestId('tab-prestige').click();
     await expect(page.getByTestId('prestige-count')).toHaveText('1');
+    await expect(page.getByTestId('prestige-level-needed')).toHaveText('10');
+    await expect(page.getByTestId('prestige-btn')).toBeDisabled();
   });
 
   test('cancelling the prestige dialog changes nothing', async ({ page }) => {

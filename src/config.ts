@@ -47,17 +47,19 @@ export interface SkillDef {
 export const CONFIG = {
   saveKey: 'bossfight-save',
   backupKey: 'bossfight-save-backup',
-  saveVersion: 1,
+  saveVersion: 2,
   autosaveMs: 10_000,
   clickCapPerSecond: 10,
 
-  playerBaseHp: 100,
+  playerBaseHp: 200,
+  // Growth is per boss level. Each boss levels about 1/6 as fast as the player (6 bosses),
+  // so these are the old per-player-level rates (1.25, 1.18, 1.2) compounded over 6.
   bossHpBase: 50,
-  bossHpGrowth: 1.25,
+  bossHpGrowth: 3.8,
   bossDamageBase: 2,
-  bossDamageGrowth: 1.18,
+  bossDamageGrowth: 2.7,
   rewardBase: 10,
-  rewardGrowth: 1.2,
+  rewardGrowth: 3.0,
   replayRewardFactor: 0.5,
 
   costGrowth: 1.15,
@@ -68,7 +70,7 @@ export const CONFIG = {
   baseCritMult: 1.5,
   baseHealPct: 0.25,
 
-  prestigeUnlockLevel: 20,
+  prestigeLevelStep: 5,
   prestigeMultiplier: 1.1,
   diamondMoneyDivisor: 1000,
   lowDiamondWarning: 1,
@@ -86,6 +88,8 @@ export const BOSSES: BossDef[] = [
   { id: 'hydra', name: 'Hydra', emoji: '🐍', n: 3, hpMult: 1.5, dmgMult: 1.2 },
   { id: 'dragon', name: 'Dragon', emoji: '🐉', n: 5, hpMult: 2.5, dmgMult: 2.5 },
   { id: 'king-tornado', name: 'The KING Tornado', emoji: '👑🌪️', n: 2, hpMult: 4.0, dmgMult: 2.0 },
+  { id: 'angry-triathlete', name: 'Angry Triathlete', emoji: '🏊', n: 4, hpMult: 2.0, dmgMult: 1.6 },
+  { id: 'raging-bull', name: 'Raging Bull', emoji: '🐂', n: 3, hpMult: 1.8, dmgMult: 2.0 },
 ];
 
 export const WEAPONS: WeaponDef[] = [

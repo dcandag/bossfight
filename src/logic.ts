@@ -11,7 +11,7 @@ import {
   type SkillDef,
   type UpgradeId,
 } from './config';
-import { createBlankState, emptyUpgrades, emptyWeapons, type GameState, type Rng } from './state';
+import { createBlankState, emptyUpgrades, emptyWeapons, freshBossLevels, type GameState, type Rng } from './state';
 
 export interface Stats {
   damageMult: Decimal;
@@ -30,8 +30,8 @@ export interface ClickResult {
   damage: Decimal;
   crit: boolean;
   taken?: Decimal;
-  victory?: { reward: Decimal; level: number };
-  defeat?: { fromLevel: number; toLevel: number };
+  victory?: { reward: Decimal; level: number; bossLevel: number };
+  defeat?: { fromLevel: number; toLevel: number; bossId: string; bossLevel: number };
 }
 
 export function skillLevel(state: GameState, id: string): number {
@@ -221,11 +221,16 @@ export function pickBoss(previousId: string | null, rng: Rng) {
   return pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
 }
 
+export function bossLevelOf(state: GameState, bossId: string): number {
+  return state.bossLevels[bossId] ?? 1;
+}
+
 export function spawnBoss(state: GameState, rng: Rng): void {
   const def = pickBoss(state.boss.id, rng);
-  let maxHp = baseBossHp(state.level).mul(def.hpMult);
+  const level = bossLevelOf(state, def.id);
+  let maxHp = baseBossHp(level).mul(def.hpMult);
   if (state.defeatsInRow >= CONFIG.hiddenHelpDefeats) maxHp = maxHp.mul(CONFIG.hiddenHelpHpFactor);
-  state.boss = { id: def.id, hp: maxHp, maxHp, turn: 0 };
+  state.boss = { id: def.id, level, hp: maxHp, maxHp, turn: 0 };
 }
 
 export function createInitialState(rng: Rng): GameState {
@@ -235,10 +240,11 @@ export function createInitialState(rng: Rng): GameState {
   return state;
 }
 
-export function rewardFor(state: GameState, level: number, bossId: string): Decimal {
+// Reward scales with the boss's own level; fighting below your best player level pays half.
+export function rewardFor(state: GameState, bossLevel: number, bossId: string): Decimal {
   const boss = BOSS_BY_ID.get(bossId)!;
-  let reward = baseReward(level).mul(boss.hpMult).mul(getStats(state).moneyMult);
-  if (level < state.bestLevel) reward = reward.mul(CONFIG.replayRewardFactor);
+  let reward = baseReward(bossLevel).mul(boss.hpMult).mul(getStats(state).moneyMult);
+  if (state.level < state.bestLevel) reward = reward.mul(CONFIG.replayRewardFactor);
   return reward;
 }
 
@@ -253,32 +259,35 @@ export function performClick(state: GameState, rng: Rng): ClickResult {
   const result: ClickResult = { damage, crit };
 
   if (state.boss.hp.lte(0)) {
-    const fromLevel = state.level;
-    const reward = rewardFor(state, fromLevel, state.boss.id);
+    const bossLevel = state.boss.level;
+    const reward = rewardFor(state, bossLevel, state.boss.id);
     state.money = state.money.add(reward);
     state.runMoney = state.runMoney.add(reward);
     state.hp = state.hp.add(stats.maxHp.mul(stats.healPct)).min(stats.maxHp);
-    state.level = fromLevel + 1;
+    state.bossLevels[boss.id] = bossLevel + 1;
+    state.level += 1;
     state.bestLevel = Math.max(state.bestLevel, state.level);
     state.defeatsInRow = 0;
     spawnBoss(state, rng);
-    result.victory = { reward, level: fromLevel };
+    result.victory = { reward, level: bossLevel, bossLevel: bossLevel + 1 };
     return result;
   }
 
   state.boss.turn += 1;
   if (state.boss.turn >= boss.n) {
     state.boss.turn = 0;
-    const taken = damageTaken(baseBossDamage(state.level).mul(boss.dmgMult), stats.defense);
+    const taken = damageTaken(baseBossDamage(state.boss.level).mul(boss.dmgMult), stats.defense);
     state.hp = state.hp.sub(taken);
     result.taken = taken;
     if (state.hp.lte(0)) {
       const fromLevel = state.level;
+      const bossFrom = state.boss.level;
       state.level = Math.max(1, fromLevel - 1);
+      state.bossLevels[boss.id] = Math.max(1, bossFrom - 1);
       state.defeatsInRow += 1;
       state.hp = stats.maxHp;
       spawnBoss(state, rng);
-      result.defeat = { fromLevel, toLevel: state.level };
+      result.defeat = { fromLevel, toLevel: state.level, bossId: boss.id, bossLevel: state.bossLevels[boss.id] };
     }
   }
   return result;
@@ -296,8 +305,13 @@ export function createClickLimiter(capPerSecond: number = CONFIG.clickCapPerSeco
 
 // ---- Prestige ----
 
+// The 1st Prestige needs Best Level 5, the 2nd needs 10, the 3rd 15, and so on.
+export function prestigeUnlockLevel(state: GameState): number {
+  return CONFIG.prestigeLevelStep * (state.prestigeCount + 1);
+}
+
 export function canPrestige(state: GameState): boolean {
-  return state.bestLevel >= CONFIG.prestigeUnlockLevel;
+  return state.bestLevel >= prestigeUnlockLevel(state);
 }
 
 export function diamondsFor(state: GameState): Decimal {
@@ -318,6 +332,7 @@ export function prestigeIsLowReward(state: GameState): boolean {
 export function resetRun(state: GameState, rng: Rng): void {
   state.level = 1;
   state.bestLevel = 1;
+  state.bossLevels = freshBossLevels();
   state.runMoney = new Decimal(0);
   state.upgrades = emptyUpgrades();
   state.weapons = emptyWeapons();

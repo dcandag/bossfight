@@ -4,16 +4,17 @@ Shared terms for the Boss Fight Incremental game. Use these words in code, UI an
 
 | Term | Meaning |
 |------|---------|
-| **Boss** | The enemy being fought. 4 types in v1.0, picked at random with no immediate repeat (ADR-0013, ADR-0036). Each type has an emoji, name, its own counter-attack interval N (ADR-0004) and HP and damage multipliers. Base HP and damage scale with Level. |
-| **Level** | The current difficulty step. Goes +1 when a Boss is defeated. Minimum 1. |
-| **Best Level** | The highest Level ever reached. Fighting below it pays reduced Money (ADR-0005). |
+| **Boss** | The enemy being fought. 6 types, picked at random with no immediate repeat (ADR-0013, ADR-0036, ADR-0038, ADR-0039). Each type has an emoji, name, its own counter-attack interval N (ADR-0004) and HP and damage multipliers. Base HP and damage scale with Level. |
+| **Level** | Your Level, your overall progress. +1 for each Victory over any Boss, -1 for each Defeat. Minimum 1. Shown in the top bar as "Your Level" (ADR-0042). |
+| **Boss Level** | Each Boss type has its own level, starting at 1. It rises by 1 only when you beat that Boss and drops by 1 when that Boss beats you. A Boss's HP, damage and reward come from its own Boss Level. Shown above the sprite (ADR-0042). |
+| **Best Level** | The highest Your Level ever reached. Fighting while Your Level is below it pays reduced Money (ADR-0005). |
 | **Turn** | One player click (at most ~10 per second count, ADR-0015). The player hits the Boss; every Nth Turn the Boss counter-attacks (ADR-0003). |
-| **Defeat (player)** | Player HP reaches 0. Level drops by 1 (floor 1). Money and upgrades are kept. After 3 Defeats in a row the next Boss has 80% HP (hidden help, ADR-0026). See ADR-0001. |
-| **Victory** | Boss HP reaches 0. Player gets Money = base reward x boss HP multiplier (50% if Level is below Best Level), heals 25% of Max HP (ADR-0019), Level +1, a new random Boss appears (ADR-0014). |
+| **Defeat (player)** | Player HP reaches 0. Your Level drops by 1 (floor 1) and the Boss that beat you drops 1 Boss Level (floor 1). Money and upgrades are kept. After 3 Defeats in a row the next Boss has 80% HP (hidden help, ADR-0026). See ADR-0001, ADR-0042. |
+| **Victory** | Boss HP reaches 0. Player gets Money = base reward (from that Boss's level) x boss HP multiplier (50% if Your Level is below Best Level), heals 25% of Max HP (ADR-0019), Your Level +1, that Boss's level +1, and a new random Boss appears (ADR-0014, ADR-0042). |
 | **Money** | The only currency. Earned from Victories, spent on upgrades and weapons. |
 | **Upgrade** | A purchasable stat level bought with Money: damage, crit chance, crit damage, max HP, defense. Max level 1000 (crit chance: 100, total crit capped at 100%), cost x1.15 per level (ADR-0021, ADR-0022). No attack speed in v1 (ADR-0002). |
 | **Weapon** | A purchasable item with a base damage. 9 weapons (docs/weapons.md). Can be bought many times; the player owns a count of each (ADR-0006). Sword and Spear are available at the start; the other 7 are unlocked through the Skill Tree and stay unlocked after Prestige (ADR-0017). |
-| **Prestige** | Reset all progress and return to Level 1 in exchange for Diamonds and a permanent Multiplier. Unlocks at Level 20 (ADR-0007, ADR-0009). |
+| **Prestige** | Reset all progress and return to Level 1 in exchange for Diamonds and a permanent Multiplier. Unlocks at Best Level 5 for the first Prestige, then 10, 15, 20 and so on (ADR-0007, ADR-0009, ADR-0041). |
 | **Run** | One playthrough from Level 1 until the next Prestige. |
 | **Run Money** | Total Money earned from Victories during the current Run. Spending does not reduce it. Resets on Prestige. Drives the Diamond reward (ADR-0009). |
 | **Diamonds** | Second currency, earned by Prestige and spent in the Skill Tree. Kept across Prestige (ADR-0008). |

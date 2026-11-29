@@ -1,6 +1,6 @@
 # ADR-0036: v1.0 ships with 4 bosses
 
-Status: Accepted (amends ADR-0013)
+Status: Accepted (amended by ADR-0038: the Angry Triathlete makes it 5 bosses)
 
 ## Context
 ADR-0013 asked for 15+ boss types. The user supplied 4 (Robot, Hydra, Dragon, The KING Tornado) and decided that is enough for v1.0.

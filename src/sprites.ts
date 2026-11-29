@@ -363,7 +363,219 @@ function drawKing(g: Grid, pose: Pose): void {
   rect(g, 28, 8, 2, 2, '#e6334a');
 }
 
+function carve(g: Grid, cx: number, cy: number, rx: number, ry: number): void {
+  const X = cx * S;
+  const Y = cy * S;
+  const RX = rx * S;
+  const RY = ry * S;
+  for (let py = Math.floor(Y - RY); py <= Math.ceil(Y + RY); py++) {
+    for (let px = Math.floor(X - RX); px <= Math.ceil(X + RX); px++) {
+      const dx = (px + 0.5 - X) / RX;
+      const dy = (py + 0.5 - Y) / RY;
+      if (dx * dx + dy * dy <= 1 && px >= 0 && py >= 0 && px < N && py < N) g[py * N + px] = null;
+    }
+  }
+}
+
+function wheel(g: Grid, cx: number, cy: number): void {
+  blob(g, cx, cy, 8, 8, '#2b2f3f');
+  blob(g, cx, cy, 6.4, 6.4, '#9aa5b8');
+  carve(g, cx, cy, 5.5, 5.5);
+  for (const [dx, dy] of [[0, 5.5], [5.5, 0], [3.9, 3.9], [3.9, -3.9]]) {
+    line(g, cx - dx, cy - dy, cx + dx, cy + dy, '#cfd8ea');
+  }
+  blob(g, cx, cy, 1.5, 1.5, '#cfd8ea');
+}
+
+// Side-view road bike; `b` shifts it up or down.
+function drawBike(g: Grid, b: number): void {
+  const frame = '#e6334a';
+  const rearX = 10;
+  const frontX = 38;
+  const hubY = 36 + b;
+  wheel(g, rearX, hubY);
+  wheel(g, frontX, hubY);
+  const bb: [number, number] = [21, 36 + b];
+  const seat: [number, number] = [16.5, 25 + b];
+  const head: [number, number] = [32, 25 + b];
+  const headLow: [number, number] = [33.5, 29 + b];
+  line(g, rearX, hubY, bb[0], bb[1], frame, 2);
+  line(g, rearX, hubY, seat[0], seat[1], frame, 2);
+  line(g, seat[0], seat[1], bb[0], bb[1], frame, 2.4);
+  line(g, seat[0], seat[1], head[0], head[1], frame, 2.4);
+  line(g, bb[0], bb[1], headLow[0], headLow[1], frame, 2.8);
+  line(g, headLow[0], headLow[1], frontX, hubY, '#9aa5b8', 2);
+  line(g, seat[0], seat[1], seat[0] - 0.5, 22.5 + b, '#9aa5b8', 1.5);
+  rect(g, 13, 21.4 + b, 7, 2, '#222a3a');
+  line(g, head[0], head[1], 33, 21.5 + b, '#9aa5b8', 1.5);
+  line(g, 31, 21 + b, 37, 21 + b, '#222a3a', 1.6);
+  blob(g, bb[0], bb[1], 3, 3, '#9aa5b8');
+  rect(g, bb[0] - 1, bb[1] + 2, 4, 1.2, '#222a3a');
+}
+
+function drawTriathlete(g: Grid, pose: Pose): void {
+  const skin = '#f08a6a';
+  const suit = '#ff7a1a';
+  const dark = '#222a3a';
+  const helmet = '#2f80ed';
+  const fin = '#7cff3a';
+  const white = '#ffffff';
+  const atk = pose === 'attack';
+  const alt = pose === 'idle1';
+
+  // Bicycle (bike): walked beside him, or hoisted up when he attacks
+  drawBike(g, atk ? -12 : alt ? -1 : 0);
+
+  // Legs and swim fins (swim)
+  rect(g, 17, 38, 14, 5, dark);
+  rect(g, 18, 42, 5, 3, skin);
+  rect(g, 25, 42, 5, 3, skin);
+  const lift = alt ? 2 : 0;
+  poly(g, [[14, 44 - lift], [22, 44 - lift], [22, 47 - lift], [8, 47 - lift]], fin);
+  poly(g, [[26, 44], [34, 44], [39, 47], [26, 47]], fin);
+
+  // Tri-suit with a race bib (run)
+  blob(g, 24, 31, 11, 8, suit);
+  rect(g, 14, 32, 20, 2, dark);
+  rect(g, 21, 26, 6, 7, white);
+  rect(g, 24, 27, 1, 5, dark);
+  rect(g, 23, 28, 1, 1, dark);
+
+  // Arms: hand on the handlebars, jogging, or gripping the raised bike in rage
+  if (atk) {
+    line(g, 13, 27, 5, 18, skin, 4);
+    line(g, 35, 27, 43, 18, skin, 4);
+    blob(g, 5, 16, 3.2, 3.2, skin);
+    blob(g, 43, 16, 3.2, 3.2, skin);
+  } else if (alt) {
+    line(g, 13, 27, 8, 31, skin, 4);
+    line(g, 35, 27, 36, 22, skin, 4);
+    blob(g, 8, 30, 3.2, 3.2, skin);
+    blob(g, 36, 20.5, 3.2, 3.2, skin);
+  } else {
+    line(g, 13, 27, 9, 36, skin, 4);
+    line(g, 35, 27, 36, 23, skin, 4);
+    blob(g, 9, 38, 3.2, 3.2, skin);
+    blob(g, 36, 21.5, 3.2, 3.2, skin);
+  }
+
+  // Head, with a flushed angry face
+  blob(g, 24, 18, 8, 8, skin);
+  blob(g, 17.5, 21, 2.2, 2, '#e8584a');
+  blob(g, 30.5, 21, 2.2, 2, '#e8584a');
+
+  // Aero helmet (bike) with goggles pushed up on the forehead (swim)
+  blob(g, 24, 10, 10, 6, helmet);
+  rect(g, 18, 6, 2, 6, white);
+  rect(g, 23, 5, 2, 6, white);
+  rect(g, 28, 6, 2, 6, white);
+  line(g, 15, 12, 15, 20, dark);
+  line(g, 33, 12, 33, 20, dark);
+  rect(g, 14, 13, 20, 2, dark);
+  blob(g, 19.5, 14, 3.6, 2.5, '#6fe0ff');
+  blob(g, 28.5, 14, 3.6, 2.5, '#6fe0ff');
+
+  // Always angry: heavy brows, glaring eyes, gritted teeth
+  rect(g, 17, 18, 5, 3, white);
+  rect(g, 26, 18, 5, 3, white);
+  rect(g, 19, 19, 2, 2, atk ? '#ff2b2b' : '#7a1b12');
+  rect(g, 27, 19, 2, 2, atk ? '#ff2b2b' : '#7a1b12');
+  line(g, atk ? 15 : 16, atk ? 14 : 16, 23, 19, dark, 2);
+  line(g, atk ? 33 : 32, atk ? 14 : 16, 25, 19, dark, 2);
+  if (atk) {
+    rect(g, 18, 21, 12, 6, dark);
+    rect(g, 19, 22, 10, 2, white);
+    rect(g, 21, 25, 6, 1, '#ff4d6d');
+  } else {
+    rect(g, 18, 21, 12, 5, dark);
+    rect(g, 19, 22, 10, 3, white);
+    for (const x of [21, 23, 25, 27]) rect(g, x, 22, 1, 3, dark);
+  }
+
+  // Steam from the ears
+  const puff = '#eef3ff';
+  const dy = alt ? -2 : 0;
+  blob(g, 8, 17 + dy, 2.4, 2.4, puff);
+  blob(g, 40, 17 + dy, 2.4, 2.4, puff);
+  if (atk) {
+    blob(g, 5, 11, 3, 3, puff);
+    blob(g, 43, 11, 3, 3, puff);
+  }
+}
+
+function drawBull(g: Grid, pose: Pose): void {
+  const brown = '#8b4a2b';
+  const dark = '#5a2e1a';
+  const cream = '#f2e6d0';
+  const pink = '#e8b9a0';
+  const white = '#ffffff';
+  const atk = pose === 'attack';
+  const alt = pose === 'idle1';
+  const hy = atk ? 4 : 0;
+
+  // Stomping front hooves
+  rect(g, 13, 38, 6, 6, dark);
+  rect(g, 29, 38, 6, 6 - (alt ? 2 : 0), dark);
+  blob(g, 16, 45, 4, 2.4, '#1a1a1a');
+  blob(g, 32, 45 - (alt ? 2 : 0), 4, 2.4, '#1a1a1a');
+  if (alt) {
+    blob(g, 10, 46, 2.2, 1.4, '#c9b79a');
+    blob(g, 38, 46, 2.6, 1.6, '#c9b79a');
+  }
+
+  // Massive shoulders and body
+  blob(g, 24, 33 + hy / 2, 15, 10, brown);
+  blob(g, 24, 27 + hy / 2, 12, 8, brown);
+  blob(g, 20, 31 + hy / 2, 4, 3, darken(brown, 0.18));
+
+  // Horns
+  const horn = (x0: number, x1: number, x2: number) => {
+    line(g, x0, 15 + hy, x1, 14 + hy, cream, 3);
+    line(g, x1, 14 + hy, x2, 5 + hy, cream, 3);
+  };
+  horn(17, 9, 7);
+  horn(30, 38, 40);
+
+  // Head, ears and a white blaze
+  blob(g, 11.5, 17 + hy, 3.4, 2, brown);
+  blob(g, 36.5, 17 + hy, 3.4, 2, brown);
+  blob(g, 24, 19 + hy, 9.5, 8.5, '#a65a32');
+  blob(g, 24, 15 + hy, 2, 4, cream);
+
+  // Snout with nostrils and a gold nose ring
+  blob(g, 24, 25 + hy, 6, 4.2, pink);
+  rect(g, 20.5, 24 + hy, 2, 2, dark);
+  rect(g, 25.5, 24 + hy, 2, 2, dark);
+  blob(g, 24, 29.5 + hy, 2.6, 2.6, '#f5b83d');
+  carve(g, 24, 29.8 + hy, 1.3, 1.3);
+
+  // Always raging: glowing red eyes under thick brows
+  rect(g, 17, 17 + hy, 5, 2.6, white);
+  rect(g, 26, 17 + hy, 5, 2.6, white);
+  rect(g, 19, 17.3 + hy, 2.6, 2.2, atk ? '#ff2b2b' : '#c0231a');
+  rect(g, 26.4, 17.3 + hy, 2.6, 2.2, atk ? '#ff2b2b' : '#c0231a');
+  line(g, atk ? 15.5 : 16.5, atk ? 14 : 15.5, 23, 18, dark, 2.2);
+  line(g, atk ? 32.5 : 31.5, atk ? 14 : 15.5, 25, 18, dark, 2.2);
+
+  // Steam blasting from the nostrils
+  const puff = '#eef3ff';
+  const sd = alt ? 1.5 : 0;
+  blob(g, 16 - sd, 30 + hy, 2.6, 2.2, puff);
+  blob(g, 32 + sd, 30 + hy, 2.6, 2.2, puff);
+  if (atk) {
+    blob(g, 11, 33, 3.4, 2.8, puff);
+    blob(g, 37, 33, 3.4, 2.8, puff);
+    blob(g, 7, 37, 2.6, 2, puff);
+    blob(g, 41, 37, 2.6, 2, puff);
+  }
+  // Anger mark
+  line(g, 34, 8 + hy, 38, 12 + hy, '#ff2b2b', 1.6);
+  line(g, 38, 8 + hy, 34, 12 + hy, '#ff2b2b', 1.6);
+}
+
 const DRAW: Record<string, (g: Grid, pose: Pose) => void> = {
+  'raging-bull': drawBull,
+  'angry-triathlete': drawTriathlete,
   robot: drawRobot,
   hydra: drawHydra,
   dragon: drawDragon,

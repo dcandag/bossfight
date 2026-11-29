@@ -28,6 +28,7 @@ import {
   prestige,
   prestigeIsLowReward,
   prestigeMultiplier,
+  prestigeUnlockLevel,
   respec,
   respecFee,
   respecableSpent,
@@ -101,8 +102,8 @@ export class Game {
       <header class="topbar">
         <h1>Boss Fight</h1>
         <dl class="resources">
-          <div><dt>Level</dt><dd data-testid="level" id="res-level"></dd></div>
-          <div><dt>Best</dt><dd data-testid="best-level" id="res-best"></dd></div>
+          <div><dt>Your Level</dt><dd data-testid="level" id="res-level"></dd></div>
+          <div><dt>Your Best</dt><dd data-testid="best-level" id="res-best"></dd></div>
           <div><dt>Money 💰</dt><dd data-testid="money" id="res-money"></dd></div>
           <div><dt>Diamonds 💎</dt><dd data-testid="diamonds" id="res-diamonds"></dd></div>
         </dl>
@@ -238,6 +239,7 @@ export class Game {
 
   private onBossClick(): void {
     if (!this.allowClick(performance.now())) return;
+    const fought = BOSS_BY_ID.get(this.state.boss.id)!;
     const result = performClick(this.state, this.rng);
     const motion = !prefersReducedMotion();
 
@@ -253,12 +255,18 @@ export class Game {
       this.play('bossHit');
     }
     if (result.victory) {
-      this.toast(`Victory! +${fmt(result.victory.reward)} 💰`, 'good');
+      this.toast(
+        `Victory! +${fmt(result.victory.reward)} 💰 · ${fought.name} is now Level ${result.victory.bossLevel} · your level ${this.state.level}`,
+        'good',
+      );
       this.play('victory');
       this.save();
     }
     if (result.defeat) {
-      this.toast(`Defeated! Back to level ${result.defeat.toLevel}.`, 'bad');
+      this.toast(
+        `Defeated by ${fought.name}! Your level ${result.defeat.toLevel}, ${fought.name} drops to Level ${result.defeat.bossLevel}.`,
+        'bad',
+      );
       this.play('defeat');
       this.save();
     }
@@ -421,7 +429,7 @@ export class Game {
     const boss = BOSS_BY_ID.get(s.boss.id)!;
     const stats = getStats(s);
 
-    el(this.root, '#boss-name').textContent = `${boss.name} · Level ${s.level}`;
+    el(this.root, '#boss-name').textContent = `${boss.name} · Level ${s.boss.level}`;
     this.sprite.setBoss(boss.id);
     el(this.root, '#boss').setAttribute('aria-label', `Attack ${boss.name}`);
     const bossPct = Math.max(0, s.boss.hp.div(s.boss.maxHp).toNumber()) * 100;
@@ -435,7 +443,7 @@ export class Game {
     el(this.root, '#player-fill').style.width = `${playerPct}%`;
     el(this.root, '#player-hp').textContent = `You: ${fmt(s.hp.max(0))} / ${fmt(stats.maxHp)} HP`;
 
-    const hit = damageTaken(baseBossDamage(s.level).mul(boss.dmgMult), stats.defense);
+    const hit = damageTaken(baseBossDamage(s.boss.level).mul(boss.dmgMult), stats.defense);
     const rows = [
       `Damage per click: ${fmt(clickDamage(s, stats))}`,
       `Crit: ${fmtPct(stats.critChance)} chance, x${stats.critMult.toFixed(1)}`,
@@ -500,12 +508,13 @@ export class Game {
       <p>Reset to Level 1 for 💎 Diamonds and a permanent x${CONFIG.prestigeMultiplier} multiplier.</p>
       <ul>
         <li>Prestiges so far: <strong data-testid="prestige-count">${s.prestigeCount}</strong></li>
+        <li>This Prestige needs Best Level <strong data-testid="prestige-level-needed">${prestigeUnlockLevel(s)}</strong> (+${CONFIG.prestigeLevelStep} each time)</li>
         <li>Current multiplier: x${fmt(prestigeMultiplier(s))}</li>
         <li>Diamonds if you prestige now: <strong data-testid="diamond-preview">${unlocked ? fmt(gain) : '—'}</strong></li>
         <li>Run money: ${fmt(s.runMoney)} · next 💎 at ${fmt(runMoneyForNextDiamond(s))}</li>
       </ul>
       <button id="prestige-btn" data-testid="prestige-btn" class="primary" ${unlocked ? '' : 'disabled'}>
-        ${unlocked ? 'Prestige…' : `Unlocks at Best Level ${CONFIG.prestigeUnlockLevel}`}
+        ${unlocked ? 'Prestige…' : `Unlocks at Best Level ${prestigeUnlockLevel(s)}`}
       </button>`;
     el(card, '#prestige-btn').addEventListener('click', () => void this.onPrestige());
 

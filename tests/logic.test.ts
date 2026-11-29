@@ -17,6 +17,7 @@ import {
   performClick,
   pickBoss,
   prestige,
+  prestigeUnlockLevel,
   respec,
   respecFee,
   rewardFor,
@@ -120,6 +121,65 @@ describe('click limiter', () => {
 });
 
 describe('boss selection', () => {
+  it('each boss has its own level: beating one raises only that boss and your level', () => {
+    const state = fresh();
+    state.boss.id = 'robot';
+    state.boss.hp = new Decimal(1);
+    const result = performClick(state, noCrit);
+    expect(result.victory?.bossLevel).toBe(2);
+    expect(state.bossLevels.robot).toBe(2);
+    expect(state.bossLevels.hydra).toBe(1);
+    expect(state.bossLevels.dragon).toBe(1);
+    expect(state.level).toBe(2);
+    // The next boss spawns at its own level, not at the player's level.
+    expect(state.boss.id).not.toBe('robot');
+    expect(state.boss.level).toBe(state.bossLevels[state.boss.id]);
+    expect(state.boss.level).toBe(1);
+  });
+
+  it('a boss that beats you drops one level; other bosses are unchanged', () => {
+    const state = fresh();
+    state.level = 6;
+    state.bestLevel = 6;
+    state.bossLevels.dragon = 3;
+    state.boss = { id: 'dragon', level: 3, hp: new Decimal(1e12), maxHp: new Decimal(1e12), turn: 4 };
+    state.hp = new Decimal(0.001);
+    const result = performClick(state, noCrit);
+    expect(result.defeat).toEqual({ fromLevel: 6, toLevel: 5, bossId: 'dragon', bossLevel: 2 });
+    expect(state.bossLevels.dragon).toBe(2);
+    expect(state.bossLevels.robot).toBe(1);
+  });
+
+  it('boss HP scales with the boss level, not the player level', () => {
+    const low = fresh();
+    low.level = 30;
+    low.bestLevel = 30;
+    const high = fresh();
+    for (const id of Object.keys(high.bossLevels)) high.bossLevels[id] = 5;
+    spawnBoss(low, mulberry32(5));
+    spawnBoss(high, mulberry32(5));
+    expect(high.boss.id).toBe(low.boss.id);
+    expect(high.boss.level).toBe(5);
+    expect(low.boss.level).toBe(1);
+    expect(high.boss.maxHp.div(low.boss.maxHp).toNumber()).toBeCloseTo(CONFIG.bossHpGrowth ** 4);
+  });
+
+  it('level only ever rises when a boss is killed', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const r = mulberry32(seed);
+      const state = createInitialState(r);
+      for (let i = 0; i < 1500; i++) {
+        const level = state.level;
+        const hpBefore = state.boss.hp;
+        const result = performClick(state, r);
+        if (state.level > level) {
+          expect(result.victory).toBeDefined();
+          expect(hpBefore.sub(result.damage).lte(0)).toBe(true);
+        }
+      }
+    }
+  });
+
   it('never repeats the previous boss', () => {
     const r = mulberry32(7);
     let prev: string | null = null;
@@ -156,7 +216,7 @@ describe('turn engine', () => {
     expect(state.level).toBe(2);
     expect(state.bestLevel).toBe(2);
     expect(state.money.toNumber()).toBe(10);
-    expect(state.hp.toNumber()).toBe(75);
+    expect(state.hp.toNumber()).toBe(100);
   });
 
   it('replays below the best level pay half', () => {
@@ -185,7 +245,7 @@ describe('turn engine', () => {
     state.boss.maxHp = state.boss.hp = new Decimal(1e12);
     state.hp = new Decimal(0.001);
     const result = performClick(state, noCrit);
-    expect(result.defeat).toEqual({ fromLevel: 5, toLevel: 4 });
+    expect(result.defeat).toEqual({ fromLevel: 5, toLevel: 4, bossId: 'dragon', bossLevel: 1 });
     expect(state.level).toBe(4);
     expect(state.hp.eq(getStats(state).maxHp)).toBe(true);
     expect(state.money.toNumber()).toBe(123);
@@ -251,7 +311,7 @@ describe('shop', () => {
     state.money = new Decimal(1000);
     const before = state.hp.toNumber();
     buyUpgrade(state, 'maxHp');
-    expect(state.hp.toNumber()).toBeCloseTo(before + 10);
+    expect(state.hp.toNumber()).toBeCloseTo(before + 20);
   });
 });
 
@@ -295,12 +355,22 @@ describe('skill tree', () => {
 });
 
 describe('prestige', () => {
-  it('unlocks at best level 20', () => {
+  it('unlocks at Best Level 5, then 10, 15, 20 after each Prestige', () => {
     const state = fresh();
-    state.bestLevel = 19;
+    expect(prestigeUnlockLevel(state)).toBe(5);
+    state.bestLevel = 4;
     expect(canPrestige(state)).toBe(false);
-    state.bestLevel = 20;
+    state.bestLevel = 5;
     expect(canPrestige(state)).toBe(true);
+
+    prestige(state, rng());
+    expect(prestigeUnlockLevel(state)).toBe(10);
+    state.bestLevel = 9;
+    expect(canPrestige(state)).toBe(false);
+    state.bestLevel = 10;
+    expect(canPrestige(state)).toBe(true);
+
+    expect(prestigeUnlockLevel({ ...state, prestigeCount: 3 })).toBe(20);
   });
 
   it('diamonds come from run money, minimum 1, and spending money does not change them', () => {
@@ -363,6 +433,20 @@ describe('save', () => {
     expect(copy.skills['off-power']).toBe(3);
     expect(copy.settings.muted).toBe(true);
     expect(copy.boss.id).toBe(state.boss.id);
+  });
+
+  it('migrates a version 1 save: every boss starts at the old player level', () => {
+    const old = JSON.parse(serialize(fresh()));
+    delete old.bossLevels;
+    delete old.boss.level;
+    old.version = 1;
+    old.level = 7;
+    old.bestLevel = 9;
+    const migrated = parseSave(JSON.stringify(old));
+    expect(migrated.version).toBe(CONFIG.saveVersion);
+    expect(migrated.level).toBe(7);
+    expect(migrated.boss.level).toBe(7);
+    expect(Object.values(migrated.bossLevels).every((l) => l === 7)).toBe(true);
   });
 
   it('corrupt data starts fresh and keeps a backup copy', () => {

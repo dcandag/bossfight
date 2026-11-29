@@ -1,7 +1,7 @@
 import Decimal from 'break_infinity.js';
 import { BOSS_BY_ID, CONFIG, SKILL_BY_ID, UPGRADES, WEAPON_BY_ID } from './config';
 import type { GameState } from './state';
-import { emptyUpgrades, emptyWeapons } from './state';
+import { emptyUpgrades, emptyWeapons, freshBossLevels } from './state';
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -33,7 +33,19 @@ function asRecord(value: unknown): Record<string, unknown> {
 }
 
 // Each entry upgrades a save from version N to N + 1.
-const MIGRATIONS: Array<(data: Record<string, unknown>) => Record<string, unknown>> = [];
+const MIGRATIONS: Array<(data: Record<string, unknown>) => Record<string, unknown>> = [
+  // v1 -> v2: bosses got their own levels. Start every boss at the player's old level so
+  // difficulty and progress stay the same.
+  (data) => {
+    const level = int(data.level, 1);
+    const boss = asRecord(data.boss);
+    return {
+      ...data,
+      bossLevels: Object.fromEntries([...BOSS_BY_ID.keys()].map((id) => [id, level])),
+      boss: { ...boss, level },
+    };
+  },
+];
 
 function migrate(data: Record<string, unknown>): Record<string, unknown> {
   let version = int(data.version, 1);
@@ -51,6 +63,7 @@ export function serialize(state: GameState): string {
     version: CONFIG.saveVersion,
     level: state.level,
     bestLevel: state.bestLevel,
+    bossLevels: state.bossLevels,
     money: state.money.toString(),
     runMoney: state.runMoney.toString(),
     upgrades: state.upgrades,
@@ -58,6 +71,7 @@ export function serialize(state: GameState): string {
     hp: state.hp.toString(),
     boss: {
       id: state.boss.id,
+      level: state.boss.level,
       hp: state.boss.hp.toString(),
       maxHp: state.boss.maxHp.toString(),
       turn: state.boss.turn,
@@ -96,6 +110,12 @@ export function parseSave(raw: string): GameState {
     if (value > 0) skills[id] = value;
   }
 
+  const bossLevels = freshBossLevels();
+  for (const [id, lvl] of Object.entries(asRecord(data.bossLevels))) {
+    if (!BOSS_BY_ID.has(id)) throw new Error('unknown boss level');
+    bossLevels[id] = int(lvl, 1);
+  }
+
   const bossData = asRecord(data.boss);
   const bossDef = BOSS_BY_ID.get(String(bossData.id));
   if (!bossDef) throw new Error('unknown boss');
@@ -113,12 +133,19 @@ export function parseSave(raw: string): GameState {
     version: CONFIG.saveVersion,
     level,
     bestLevel,
+    bossLevels,
     money: dec(data.money),
     runMoney: dec(data.runMoney),
     upgrades,
     weapons,
     hp,
-    boss: { id: bossDef.id, hp: bossHp, maxHp: bossMax, turn: int(bossData.turn, 0, bossDef.n - 1) },
+    boss: {
+      id: bossDef.id,
+      level: int(bossData.level, 1),
+      hp: bossHp,
+      maxHp: bossMax,
+      turn: int(bossData.turn, 0, bossDef.n - 1),
+    },
     defeatsInRow: int(data.defeatsInRow, 0),
     diamonds: dec(data.diamonds),
     prestigeCount: int(data.prestigeCount, 0),

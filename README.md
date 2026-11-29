@@ -24,10 +24,10 @@ First time only: `npx playwright install chromium`.
 
 ## How it plays
 
-- Click (or tap) the boss. Each click is one turn. The boss hits back every Nth click; N depends on the boss. Bosses are 512x512 animated sprites that react when hit and attack in their own way (ADR-0037).
+- Click (or tap) the boss. Each click is one turn. The boss hits back every Nth click; N depends on the boss. Each boss has its own level, which rises only when you beat that boss; your own Level (top bar) rises with every win (ADR-0042). Bosses are 512x512 animated sprites that react when hit and attack in their own way (ADR-0037).
 - Winning pays money and moves you up a level. If your HP hits 0 you drop one level and keep your money and upgrades.
 - Buy weapons (stackable) and upgrades in the Shop. Stronger weapons are unlocked in the Skill Tree.
-- At Best Level 20 you can Prestige: reset for Diamonds and a permanent x1.10 multiplier. Spend Diamonds in the Skill Tree.
+- You can Prestige at Best Level 5, then 10, 15, 20 and so on (+5 each time): reset for Diamonds and a permanent x1.10 multiplier. Spend Diamonds in the Skill Tree.
 - Progress is saved in your browser. Use Export / Import to back it up or move it between browsers.
 
 Hidden help: after 3 defeats in a row the next boss has 80% HP.
