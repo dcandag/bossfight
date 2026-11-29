@@ -1,0 +1,344 @@
+import { CONFIG } from '../../src/config';
+import { Decimal, expect, makeState, open, seedSave, test, text } from './helpers';
+
+test.describe('fight', () => {
+  test('a new game starts at level 1 with a boss and no money', async ({ page }) => {
+    await open(page);
+    expect(await text(page, 'level')).toBe('1');
+    expect(await text(page, 'money')).toBe('0');
+    await expect(page.getByTestId('boss-name')).toContainText('Level 1');
+    await expect(page.getByTestId('attack-info')).toContainText('Attacks every');
+  });
+
+  test('defeating a boss pays money and raises the level', async ({ page }) => {
+    await seedSave(page, makeState((s) => (s.boss.hp = new Decimal(1))));
+    await open(page);
+    await page.getByTestId('boss').click();
+    expect(await text(page, 'money')).toBe('10');
+    expect(await text(page, 'level')).toBe('2');
+    expect(await text(page, 'best-level')).toBe('2');
+  });
+
+  test('losing all HP drops one level and keeps money', async ({ page }) => {
+    await seedSave(
+      page,
+      makeState((s) => {
+        s.level = 5;
+        s.bestLevel = 5;
+        s.money = new Decimal(77);
+        s.boss.id = 'dragon';
+        s.boss.turn = 4;
+        s.boss.maxHp = s.boss.hp = new Decimal(1e12);
+        s.hp = new Decimal(0.5);
+      }),
+    );
+    await open(page);
+    await page.getByTestId('boss').click();
+    expect(await text(page, 'level')).toBe('4');
+    expect(await text(page, 'money')).toBe('77');
+  });
+
+  test('clicks above 10 per second are ignored', async ({ page }) => {
+    // Frozen clock: all 11 clicks land in the same instant, so timing noise cannot move the 1 second window.
+    await page.addInitScript(() => {
+      performance.now = () => 5000;
+    });
+    await seedSave(page, makeState((s) => (s.boss.maxHp = s.boss.hp = new Decimal(1000))));
+    await open(page);
+    await page.evaluate(() => {
+      const boss = document.querySelector<HTMLButtonElement>('#boss')!;
+      for (let i = 0; i < 11; i++) boss.click();
+    });
+    // Robot hits every 3rd click: 10 counted clicks leave 2 clicks until the next hit.
+    await expect(page.getByTestId('attack-info')).toContainText('next hit in 2 clicks');
+  });
+
+  test('reduced motion turns off floating numbers and flashes', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await seedSave(page, makeState((s) => (s.boss.maxHp = s.boss.hp = new Decimal(1000))));
+    await open(page);
+    await page.getByTestId('boss').click();
+    await expect(page.locator('.float')).toHaveCount(0);
+    await expect(page.locator('#boss.hit-flash')).toHaveCount(0);
+  });
+
+  test('normal motion shows a floating damage number', async ({ page }) => {
+    await seedSave(page, makeState((s) => (s.boss.maxHp = s.boss.hp = new Decimal(1000))));
+    await open(page);
+    await page.getByTestId('boss').click();
+    await expect(page.locator('.float').first()).toBeVisible();
+  });
+});
+
+test.describe('sprites', () => {
+  const dataUrl = (page: import('@playwright/test').Page) =>
+    page.getByTestId('boss-sprite').evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+
+  test('the boss is drawn as a 512x512 sprite with painted pixels', async ({ page }) => {
+    await open(page);
+    const info = await page.getByTestId('boss-sprite').evaluate((c) => {
+      const canvas = c as HTMLCanvasElement;
+      const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+      let painted = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] > 0) painted++;
+      return { w: canvas.width, h: canvas.height, painted };
+    });
+    expect(info.w).toBe(512);
+    expect(info.h).toBe(512);
+    expect(info.painted).toBeGreaterThan(20_000);
+  });
+
+  test('the idle sprite animates', async ({ page }) => {
+    await open(page);
+    const first = await dataUrl(page);
+    await expect.poll(() => dataUrl(page), { timeout: 3000 }).not.toBe(first);
+  });
+
+  test('with reduced motion the idle sprite stays still', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(page);
+    const first = await dataUrl(page);
+    await page.waitForTimeout(1200);
+    expect(await dataUrl(page)).toBe(first);
+  });
+
+  test('hitting the boss plays its hit reaction', async ({ page }) => {
+    await seedSave(page, makeState((s) => (s.boss.maxHp = s.boss.hp = new Decimal(1000))));
+    await open(page);
+    // The class lasts only 220 ms, so record it instead of polling for it.
+    await page.getByTestId('boss-sprite').evaluate((c) => {
+      const w = window as unknown as { __sawHit: boolean };
+      w.__sawHit = false;
+      new MutationObserver(() => {
+        if (c.classList.contains('hit')) w.__sawHit = true;
+      }).observe(c, { attributes: true, attributeFilter: ['class'] });
+    });
+    await page.getByTestId('boss').click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __sawHit: boolean }).__sawHit)).toBe(true);
+  });
+
+  test('the boss plays its attack animation when it counter-attacks', async ({ page }) => {
+    await seedSave(
+      page,
+      makeState((s) => {
+        s.boss.maxHp = s.boss.hp = new Decimal(1000);
+        s.boss.turn = 2;
+      }),
+    );
+    await open(page);
+    await page.getByTestId('boss').click();
+    await expect(page.locator('.sprite-wrap')).toHaveClass(/attack/);
+  });
+
+  test('a new boss has its own sprite', async ({ page }) => {
+    await seedSave(page, makeState((s) => (s.boss.hp = new Decimal(1))));
+    await open(page);
+    await expect(page.getByTestId('boss-sprite')).toHaveAttribute('data-boss', 'robot');
+    await page.getByTestId('boss').click();
+    await expect(page.getByTestId('boss-sprite')).not.toHaveAttribute('data-boss', 'robot');
+  });
+});
+
+test.describe('shop', () => {
+  test('buying an upgrade spends money and raises its level', async ({ page }) => {
+    await seedSave(page, makeState((s) => (s.money = new Decimal(1000))));
+    await open(page);
+    await page.getByTestId('tab-shop').click();
+    await page.getByTestId('buy-upgrade-damage').click();
+    expect(await text(page, 'money')).toBe('975');
+    await expect(page.getByTestId('upgrade-damage')).toContainText('Level 1/1000');
+  });
+
+  test('buy buttons are disabled when you cannot afford them', async ({ page }) => {
+    await open(page);
+    await page.getByTestId('tab-shop').click();
+    await expect(page.getByTestId('buy-weapon-sword')).toBeDisabled();
+  });
+
+  test('weapons can be bought several times and locked weapons are locked', async ({ page }) => {
+    await seedSave(page, makeState((s) => (s.money = new Decimal(1000))));
+    await open(page);
+    await page.getByTestId('tab-shop').click();
+    await page.getByTestId('amount-10').click();
+    await page.getByTestId('buy-weapon-sword').click();
+    await expect(page.getByTestId('weapon-sword')).toContainText('Owned 10');
+    await expect(page.getByTestId('weapon-lance')).toContainText('Unlock in the Skill Tree');
+    await expect(page.getByTestId('buy-weapon-lance')).toHaveCount(0);
+  });
+
+  test('all nine weapons are listed including the Planet Catapult', async ({ page }) => {
+    await open(page);
+    await page.getByTestId('tab-shop').click();
+    await expect(page.locator('[data-testid^="weapon-"]:not([data-testid^="weapon-buy"])')).toHaveCount(9);
+    await expect(page.getByTestId('weapon-planet-catapult')).toContainText('Planet Catapult');
+  });
+});
+
+test.describe('saving', () => {
+  test('progress survives a reload', async ({ page }) => {
+    await seedSave(page, makeState((s) => (s.boss.hp = new Decimal(1))));
+    await open(page);
+    await page.getByTestId('boss').click();
+    await page.reload();
+    await expect(page.getByTestId('boss')).toBeVisible();
+    expect(await text(page, 'level')).toBe('2');
+    expect(await text(page, 'money')).toBe('10');
+  });
+
+  test('a corrupt save starts a fresh game and keeps a backup', async ({ page }) => {
+    await page.addInitScript((key) => window.localStorage.setItem(key, '{broken'), CONFIG.saveKey);
+    await open(page);
+    expect(await text(page, 'level')).toBe('1');
+    await expect(page.locator('#toast')).toContainText('damaged');
+    const backup = await page.evaluate((key) => window.localStorage.getItem(key), CONFIG.backupKey);
+    expect(backup).toBe('{broken');
+  });
+
+  test('export then import restores progress after a reset', async ({ page }) => {
+    await seedSave(
+      page,
+      makeState((s) => {
+        s.level = 7;
+        s.bestLevel = 7;
+      }),
+    );
+    await open(page);
+    await page.getByTestId('save-data').click();
+    const exported = await page.getByTestId('data-text').inputValue();
+    await page.getByTestId('data-close').click();
+
+    await page.getByTestId('reset').click();
+    await page.getByTestId('confirm-ok').click();
+    await expect(page.getByTestId('level')).toHaveText('1');
+
+    await page.getByTestId('save-data').click();
+    await page.getByTestId('data-text').fill(exported);
+    await page.getByTestId('data-import').click();
+    await expect(page.getByTestId('level')).toHaveText('7');
+  });
+
+  test('importing garbage changes nothing', async ({ page }) => {
+    await open(page);
+    await page.getByTestId('save-data').click();
+    await page.getByTestId('data-text').fill('not a save');
+    await page.getByTestId('data-import').click();
+    await expect(page.locator('#toast')).toContainText('not valid');
+    await expect(page.getByTestId('data-dialog')).toBeVisible();
+  });
+
+  test('reset wipes progress and cancel keeps it', async ({ page }) => {
+    await seedSave(page, makeState((s) => (s.money = new Decimal(500))));
+    await open(page);
+    await page.getByTestId('reset').click();
+    await page.getByTestId('confirm-cancel').click();
+    await expect(page.getByTestId('confirm-dialog')).not.toBeVisible();
+    await expect(page.getByTestId('money')).toHaveText('500');
+    await page.getByTestId('reset').click();
+    await page.getByTestId('confirm-ok').click();
+    await expect(page.getByTestId('money')).toHaveText('0');
+  });
+
+  test('the sound setting persists after a reload', async ({ page }) => {
+    await open(page);
+    await expect(page.getByTestId('mute')).toContainText('Sound on');
+    await page.getByTestId('mute').click();
+    await expect(page.getByTestId('mute')).toContainText('Sound off');
+    await page.reload();
+    await expect(page.getByTestId('mute')).toContainText('Sound off');
+  });
+});
+
+test.describe('prestige and skill tree', () => {
+  const ready = () =>
+    makeState((s) => {
+      s.level = 25;
+      s.bestLevel = 25;
+      s.runMoney = new Decimal(16_000);
+      s.money = new Decimal(5000);
+      s.weapons.sword = 3;
+    });
+
+  test('prestige is locked before level 20', async ({ page }) => {
+    await open(page);
+    await page.getByTestId('tab-prestige').click();
+    await expect(page.getByTestId('prestige-btn')).toBeDisabled();
+  });
+
+  test('prestige shows a preview, lists gains and losses, and resets the run', async ({ page }) => {
+    await seedSave(page, ready());
+    await open(page);
+    await page.getByTestId('tab-prestige').click();
+    expect(await text(page, 'diamond-preview')).toBe('4');
+    await page.getByTestId('prestige-btn').click();
+    await expect(page.getByTestId('confirm-dialog')).toContainText('You gain');
+    await expect(page.getByTestId('confirm-dialog')).toContainText('You lose');
+    await page.getByTestId('confirm-ok').click();
+    await expect(page.getByTestId('level')).toHaveText('1');
+    await expect(page.getByTestId('money')).toHaveText('0');
+    await expect(page.getByTestId('diamonds')).toHaveText('4');
+    await page.getByTestId('tab-prestige').click();
+    await expect(page.getByTestId('prestige-count')).toHaveText('1');
+  });
+
+  test('cancelling the prestige dialog changes nothing', async ({ page }) => {
+    await seedSave(page, ready());
+    await open(page);
+    await page.getByTestId('tab-prestige').click();
+    await page.getByTestId('prestige-btn').click();
+    await page.getByTestId('confirm-cancel').click();
+    await expect(page.getByTestId('confirm-dialog')).not.toBeVisible();
+    await expect(page.getByTestId('level')).toHaveText('25');
+    await expect(page.getByTestId('diamonds')).toHaveText('0');
+  });
+
+  test('a low reward shows a warning in the dialog', async ({ page }) => {
+    await seedSave(
+      page,
+      makeState((s) => {
+        s.bestLevel = 20;
+        s.level = 20;
+        s.runMoney = new Decimal(500);
+      }),
+    );
+    await open(page);
+    await page.getByTestId('tab-prestige').click();
+    await page.getByTestId('prestige-btn').click();
+    await expect(page.getByTestId('low-warning')).toBeVisible();
+  });
+
+  test('skills need their prerequisites and diamonds, and weapon unlocks open the shop', async ({ page }) => {
+    await seedSave(
+      page,
+      makeState((s) => {
+        s.diamonds = new Decimal(10);
+        s.money = new Decimal(5000);
+      }),
+    );
+    await open(page);
+    await page.getByTestId('tab-prestige').click();
+    await expect(page.getByTestId('skill-off-crit')).toHaveAttribute('data-status', 'locked');
+    await page.getByTestId('skill-off-power').click();
+    await expect(page.getByTestId('skill-off-crit')).toHaveAttribute('data-status', 'available');
+    await page.getByTestId('skill-unlock-lance').click();
+    await expect(page.getByTestId('skill-unlock-lance')).toHaveAttribute('data-status', 'maxed');
+    expect(await text(page, 'diamonds')).toBe('6');
+    await page.getByTestId('tab-shop').click();
+    await expect(page.getByTestId('buy-weapon-lance')).toBeEnabled();
+  });
+
+  test('respec refunds diamonds minus the fee', async ({ page }) => {
+    await seedSave(
+      page,
+      makeState((s) => {
+        s.diamonds = new Decimal(10);
+        s.skills['off-power'] = 2;
+      }),
+    );
+    await open(page);
+    await page.getByTestId('tab-prestige').click();
+    await page.getByTestId('respec').click();
+    await page.getByTestId('confirm-ok').click();
+    // spent 1 + 2 = 3 diamonds, fee 1 -> +2
+    await expect(page.getByTestId('diamonds')).toHaveText('12');
+  });
+});
