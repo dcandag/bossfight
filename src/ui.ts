@@ -508,13 +508,13 @@ export class Game {
       <p>Reset to Level 1 for 💎 Diamonds and a permanent x${CONFIG.prestigeMultiplier} multiplier.</p>
       <ul>
         <li>Prestiges so far: <strong data-testid="prestige-count">${s.prestigeCount}</strong></li>
-        <li>Prestige is available every time a run reaches Best Level <strong data-testid="prestige-level-needed">${prestigeUnlockLevel()}</strong></li>
+        <li>Prestige is available every time a run reaches Level <strong data-testid="prestige-level-needed">${prestigeUnlockLevel()}</strong></li>
         <li>Current multiplier: x${fmt(prestigeMultiplier(s))}</li>
         <li>Diamonds if you prestige now: <strong data-testid="diamond-preview">${unlocked ? fmt(gain) : '—'}</strong></li>
         <li>Your Best Level: ${s.bestLevel} · next 💎 at Best Level ${levelForNextDiamond(s)} (1 💎 per ${CONFIG.levelsPerDiamond} levels)</li>
       </ul>
       <button id="prestige-btn" data-testid="prestige-btn" class="primary" ${unlocked ? '' : 'disabled'}>
-        ${unlocked ? 'Prestige…' : `Unlocks at Best Level ${prestigeUnlockLevel()}`}
+        ${unlocked ? 'Prestige…' : `Unlock at Level ${prestigeUnlockLevel()}`}
       </button>`;
     el(card, '#prestige-btn').addEventListener('click', () => void this.onPrestige());
 
