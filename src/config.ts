@@ -70,9 +70,9 @@ export const CONFIG = {
   baseCritMult: 1.5,
   baseHealPct: 0.25,
 
-  prestigeLevelStep: 5,
+  prestigeUnlockLevel: 10,
   prestigeMultiplier: 1.1,
-  diamondMoneyDivisor: 1000,
+  levelsPerDiamond: 10,
   lowDiamondWarning: 1,
   respecFeePct: 0.1,
 

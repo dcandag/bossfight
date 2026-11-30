@@ -1,6 +1,6 @@
 # ADR-0009: Prestige unlocks at Level 20; Diamonds depend on money earned this run
 
-Status: Accepted (formula constants are tuning placeholders)
+Status: Superseded by ADR-0043 for the Diamond formula (the unlock level was amended by ADR-0041)
 
 ## Context
 ADR-0007 and ADR-0008 left open when Prestige is available and how many Diamonds it pays.

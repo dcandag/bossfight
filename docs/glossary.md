@@ -14,9 +14,10 @@ Shared terms for the Boss Fight Incremental game. Use these words in code, UI an
 | **Money** | The only currency. Earned from Victories, spent on upgrades and weapons. |
 | **Upgrade** | A purchasable stat level bought with Money: damage, crit chance, crit damage, max HP, defense. Max level 1000 (crit chance: 100, total crit capped at 100%), cost x1.15 per level (ADR-0021, ADR-0022). No attack speed in v1 (ADR-0002). |
 | **Weapon** | A purchasable item with a base damage. 9 weapons (docs/weapons.md). Can be bought many times; the player owns a count of each (ADR-0006). Sword and Spear are available at the start; the other 7 are unlocked through the Skill Tree and stay unlocked after Prestige (ADR-0017). |
-| **Prestige** | Reset all progress and return to Level 1 in exchange for Diamonds and a permanent Multiplier. Unlocks at Best Level 5 for the first Prestige, then 10, 15, 20 and so on (ADR-0007, ADR-0009, ADR-0041). |
+| **Prestige** | Reset all progress and return to Level 1 in exchange for Diamonds and a permanent Multiplier. Unlocks every time a run reaches Best Level 10 (ADR-0007, ADR-0009, ADR-0041). |
 | **Run** | One playthrough from Level 1 until the next Prestige. |
-| **Run Money** | Total Money earned from Victories during the current Run. Spending does not reduce it. Resets on Prestige. Drives the Diamond reward (ADR-0009). |
+| **Run Money** | Total Money earned from Victories during the current Run. Resets on Prestige. Shown for information only; Diamonds no longer depend on it (ADR-0043). |
+| **Diamonds earned** | 1 Diamond per 10 levels of Best Level (Level 10 = 1, 20 = 2, 30 = 3), plus the Gem Cutter bonus, rounded down (ADR-0043). |
 | **Diamonds** | Second currency, earned by Prestige and spent in the Skill Tree. Kept across Prestige (ADR-0008). |
 | **Multiplier** | Permanent bonus. Each Prestige multiplies it by 1.10 (compounding). Kept across Prestige (ADR-0008). |
 | **Level Defeater** | One-time purchase for 1e15 Diamonds. Once on, auto-wins Levels at a rate in levels per second (1/s at first, upgradeable to e.g. 45/s or 156/s): Money and Level +1 each, no fight (ADR-0027, ADR-0029). Costs about 5-10% of Max HP per second in total, with regen every 3 seconds (ADR-0033). At 0 HP it is a normal Defeat; a permanent upgrade removes the HP loss (ADR-0030). Upgradeable with Diamonds: levels per second, HP loss, regen, Money bonus (ADR-0029). |

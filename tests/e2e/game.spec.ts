@@ -258,7 +258,7 @@ test.describe('prestige and skill tree', () => {
       s.weapons.sword = 3;
     });
 
-  test('prestige is locked before level 5', async ({ page }) => {
+  test('prestige is locked before level 10', async ({ page }) => {
     await open(page);
     await page.getByTestId('tab-prestige').click();
     await expect(page.getByTestId('prestige-btn')).toBeDisabled();
@@ -268,14 +268,14 @@ test.describe('prestige and skill tree', () => {
     await seedSave(page, ready());
     await open(page);
     await page.getByTestId('tab-prestige').click();
-    expect(await text(page, 'diamond-preview')).toBe('4');
+    expect(await text(page, 'diamond-preview')).toBe('2');
     await page.getByTestId('prestige-btn').click();
     await expect(page.getByTestId('confirm-dialog')).toContainText('You gain');
     await expect(page.getByTestId('confirm-dialog')).toContainText('You lose');
     await page.getByTestId('confirm-ok').click();
     await expect(page.getByTestId('level')).toHaveText('1');
     await expect(page.getByTestId('money')).toHaveText('0');
-    await expect(page.getByTestId('diamonds')).toHaveText('4');
+    await expect(page.getByTestId('diamonds')).toHaveText('2');
     await page.getByTestId('tab-prestige').click();
     await expect(page.getByTestId('prestige-count')).toHaveText('1');
     await expect(page.getByTestId('prestige-level-needed')).toHaveText('10');
@@ -293,19 +293,35 @@ test.describe('prestige and skill tree', () => {
     await expect(page.getByTestId('diamonds')).toHaveText('0');
   });
 
-  test('a low reward shows a warning in the dialog', async ({ page }) => {
+  test('a low reward shows a warning in the dialog, and a bigger one does not', async ({ page }) => {
     await seedSave(
       page,
       makeState((s) => {
-        s.bestLevel = 20;
-        s.level = 20;
-        s.runMoney = new Decimal(500);
+        s.bestLevel = 10;
+        s.level = 10;
       }),
     );
     await open(page);
     await page.getByTestId('tab-prestige').click();
+    expect(await text(page, 'diamond-preview')).toBe('1');
     await page.getByTestId('prestige-btn').click();
-    await expect(page.getByTestId('low-warning')).toBeVisible();
+    await expect(page.getByTestId('low-warning')).toContainText('Best Level 20');
+  });
+
+  test('level 30 gives 3 diamonds and no low-reward warning', async ({ page }) => {
+    await seedSave(
+      page,
+      makeState((s) => {
+        s.bestLevel = 30;
+        s.level = 30;
+      }),
+    );
+    await open(page);
+    await page.getByTestId('tab-prestige').click();
+    expect(await text(page, 'diamond-preview')).toBe('3');
+    await page.getByTestId('prestige-btn').click();
+    await expect(page.getByTestId('confirm-dialog')).toContainText('You gain');
+    await expect(page.getByTestId('low-warning')).toHaveCount(0);
   });
 
   test('skills need their prerequisites and diamonds, and weapon unlocks open the shop', async ({ page }) => {

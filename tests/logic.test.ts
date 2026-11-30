@@ -21,7 +21,7 @@ import {
   respec,
   respecFee,
   rewardFor,
-  runMoneyForNextDiamond,
+  levelForNextDiamond,
   skillCost,
   spawnBoss,
   upgradeCost,
@@ -355,33 +355,45 @@ describe('skill tree', () => {
 });
 
 describe('prestige', () => {
-  it('unlocks at Best Level 5, then 10, 15, 20 after each Prestige', () => {
+  it('unlocks at Best Level 10 every time, including after a Prestige', () => {
     const state = fresh();
-    expect(prestigeUnlockLevel(state)).toBe(5);
-    state.bestLevel = 4;
-    expect(canPrestige(state)).toBe(false);
-    state.bestLevel = 5;
-    expect(canPrestige(state)).toBe(true);
-
-    prestige(state, rng());
-    expect(prestigeUnlockLevel(state)).toBe(10);
+    expect(prestigeUnlockLevel()).toBe(10);
     state.bestLevel = 9;
     expect(canPrestige(state)).toBe(false);
     state.bestLevel = 10;
     expect(canPrestige(state)).toBe(true);
 
-    expect(prestigeUnlockLevel({ ...state, prestigeCount: 3 })).toBe(20);
+    expect(prestige(state, rng())).toBe(true);
+    expect(canPrestige(state)).toBe(false);
+    state.bestLevel = 9;
+    expect(canPrestige(state)).toBe(false);
+    state.bestLevel = 10;
+    expect(canPrestige(state)).toBe(true);
+
+    expect(prestige(state, rng())).toBe(true);
+    expect(state.prestigeCount).toBe(2);
   });
 
-  it('diamonds come from run money, minimum 1, and spending money does not change them', () => {
+  it('gives 1 diamond per 10 levels of Best Level, regardless of money', () => {
     const state = fresh();
-    state.runMoney = new Decimal(500);
-    expect(diamondsFor(state).toNumber()).toBe(1);
-    state.runMoney = new Decimal(16_000);
-    expect(diamondsFor(state).toNumber()).toBe(4);
+    const at = (level: number) => {
+      state.bestLevel = level;
+      return diamondsFor(state).toNumber();
+    };
+    expect([at(10), at(19), at(20), at(29), at(30), at(100)]).toEqual([1, 1, 2, 2, 3, 10]);
+    state.bestLevel = 20;
     state.money = new Decimal(0);
-    expect(diamondsFor(state).toNumber()).toBe(4);
-    expect(runMoneyForNextDiamond(state).toNumber()).toBeCloseTo(25_000);
+    state.runMoney = new Decimal(0);
+    expect(diamondsFor(state).toNumber()).toBe(2);
+    expect(levelForNextDiamond(state)).toBe(30);
+  });
+
+  it('the Gem Cutter skill adds 10 percent per level on top, rounded down', () => {
+    const state = fresh();
+    state.bestLevel = 50;
+    state.skills['eco-gems'] = 2;
+    expect(diamondsFor(state).toNumber()).toBe(6);
+    expect(levelForNextDiamond(state)).toBe(60);
   });
 
   it('resets the run, keeps diamonds and skills, and raises the multiplier', () => {
@@ -400,7 +412,7 @@ describe('prestige', () => {
     expect(state.runMoney.toNumber()).toBe(0);
     expect(state.upgrades.damage).toBe(0);
     expect(state.weapons.sword).toBe(0);
-    expect(state.diamonds.toNumber()).toBe(4);
+    expect(state.diamonds.toNumber()).toBe(2);
     expect(state.skills['unlock-lance']).toBe(1);
     expect(state.prestigeCount).toBe(1);
     expect(clickDamage(state).toNumber()).toBeCloseTo(1.1);

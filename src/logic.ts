@@ -305,24 +305,28 @@ export function createClickLimiter(capPerSecond: number = CONFIG.clickCapPerSeco
 
 // ---- Prestige ----
 
-// The 1st Prestige needs Best Level 5, the 2nd needs 10, the 3rd 15, and so on.
-export function prestigeUnlockLevel(state: GameState): number {
-  return CONFIG.prestigeLevelStep * (state.prestigeCount + 1);
+// Every Prestige needs Best Level 10 in the current run, and each Prestige restarts at Level 1.
+export function prestigeUnlockLevel(): number {
+  return CONFIG.prestigeUnlockLevel;
 }
 
 export function canPrestige(state: GameState): boolean {
-  return state.bestLevel >= prestigeUnlockLevel(state);
+  return state.bestLevel >= prestigeUnlockLevel();
 }
 
+// 1 Diamond per 10 levels of Best Level (Level 10 = 1, Level 20 = 2, Level 30 = 3), plus the Gem Cutter bonus.
 export function diamondsFor(state: GameState): Decimal {
-  const raw = state.runMoney.div(CONFIG.diamondMoneyDivisor).sqrt().mul(getStats(state).diamondMult).floor();
-  return raw.max(1);
+  const base = Math.floor(state.bestLevel / CONFIG.levelsPerDiamond);
+  return new Decimal(Math.floor(base * getStats(state).diamondMult));
 }
 
-export function runMoneyForNextDiamond(state: GameState): Decimal {
+// The Best Level at which the next Diamond is earned.
+export function levelForNextDiamond(state: GameState): number {
+  const current = diamondsFor(state).toNumber();
   const mult = getStats(state).diamondMult;
-  const target = diamondsFor(state).add(1).div(mult);
-  return target.mul(target).mul(CONFIG.diamondMoneyDivisor);
+  let tens = Math.max(1, Math.floor(state.bestLevel / CONFIG.levelsPerDiamond));
+  while (Math.floor(tens * mult) <= current) tens += 1;
+  return tens * CONFIG.levelsPerDiamond;
 }
 
 export function prestigeIsLowReward(state: GameState): boolean {

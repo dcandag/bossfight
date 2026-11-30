@@ -32,7 +32,7 @@ import {
   respec,
   respecFee,
   respecableSpent,
-  runMoneyForNextDiamond,
+  levelForNextDiamond,
   skillCost,
   skillLevel,
   skillPrereqsMet,
@@ -330,7 +330,7 @@ export class Game {
     const nextMult = prestigeMultiplier(this.state).mul(CONFIG.prestigeMultiplier);
     const low = prestigeIsLowReward(this.state);
     const warning = low
-      ? `<p class="warn" data-testid="low-warning">⚠️ Low reward: you would only get ${fmt(gain)} 💎. Earn ${fmt(runMoneyForNextDiamond(this.state))} total money this run to reach the next Diamond.</p>`
+      ? `<p class="warn" data-testid="low-warning">⚠️ Low reward: you would only get ${fmt(gain)} 💎. Reach Best Level ${levelForNextDiamond(this.state)} for the next Diamond (1 💎 per ${CONFIG.levelsPerDiamond} levels).</p>`
       : '';
     const ok = await this.confirm(
       'Prestige?',
@@ -508,13 +508,13 @@ export class Game {
       <p>Reset to Level 1 for 💎 Diamonds and a permanent x${CONFIG.prestigeMultiplier} multiplier.</p>
       <ul>
         <li>Prestiges so far: <strong data-testid="prestige-count">${s.prestigeCount}</strong></li>
-        <li>This Prestige needs Best Level <strong data-testid="prestige-level-needed">${prestigeUnlockLevel(s)}</strong> (+${CONFIG.prestigeLevelStep} each time)</li>
+        <li>Prestige is available every time a run reaches Best Level <strong data-testid="prestige-level-needed">${prestigeUnlockLevel()}</strong></li>
         <li>Current multiplier: x${fmt(prestigeMultiplier(s))}</li>
         <li>Diamonds if you prestige now: <strong data-testid="diamond-preview">${unlocked ? fmt(gain) : '—'}</strong></li>
-        <li>Run money: ${fmt(s.runMoney)} · next 💎 at ${fmt(runMoneyForNextDiamond(s))}</li>
+        <li>Your Best Level: ${s.bestLevel} · next 💎 at Best Level ${levelForNextDiamond(s)} (1 💎 per ${CONFIG.levelsPerDiamond} levels)</li>
       </ul>
       <button id="prestige-btn" data-testid="prestige-btn" class="primary" ${unlocked ? '' : 'disabled'}>
-        ${unlocked ? 'Prestige…' : `Unlocks at Best Level ${prestigeUnlockLevel(s)}`}
+        ${unlocked ? 'Prestige…' : `Unlocks at Best Level ${prestigeUnlockLevel()}`}
       </button>`;
     el(card, '#prestige-btn').addEventListener('click', () => void this.onPrestige());
 
