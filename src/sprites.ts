@@ -2,7 +2,8 @@
 // then a bevel pass (light top-left, dark bottom-right) and an outline are applied.
 export const SPRITE_SIZE = 512;
 
-export type Pose = 'idle0' | 'idle1' | 'attack';
+// Bosses use idle0, idle1 and attack. Avatars also have 'slash' (a sideways sweep) and 'special' (their class move).
+export type Pose = 'idle0' | 'idle1' | 'attack' | 'slash' | 'special';
 type Grid = Array<string | null>;
 type Pixels = Uint8ClampedArray<ArrayBuffer>;
 
@@ -573,16 +574,433 @@ function drawBull(g: Grid, pose: Pose): void {
   line(g, 38, 8 + hy, 34, 12 + hy, '#ff2b2b', 1.6);
 }
 
-const DRAW: Record<string, (g: Grid, pose: Pose) => void> = {
+function drawVolcano(g: Grid, pose: Pose): void {
+  const rock = '#5b4338';
+  const lava = '#ff6a1a';
+  const glow = '#ffd23f';
+  const atk = pose === 'attack';
+  const alt = pose === 'idle1';
+  const sh = alt ? 1 : 0;
+
+  // Smoke rising from the crater
+  if (!atk) {
+    blob(g, 21, 8 - sh * 2, 4, 3, '#8d8a96');
+    blob(g, 27, 5 - sh * 2, 3.4, 2.6, '#a9a6b3');
+    blob(g, 23, 2 - sh * 2, 2.4, 1.8, '#c4c1cc');
+  }
+
+  // Eruption in the attack pose
+  if (atk) {
+    poly(g, [[19, 14], [29, 14], [37, 1], [11, 1]], lava);
+    poly(g, [[21, 14], [27, 14], [32, 2], [16, 2]], glow);
+    blob(g, 8, 6, 2.2, 2.2, lava);
+    blob(g, 40, 8, 2.6, 2.6, lava);
+    blob(g, 5, 14, 1.8, 1.8, glow);
+    blob(g, 43, 15, 1.8, 1.8, glow);
+  }
+
+  // Mountain body with a darker right flank
+  poly(g, [[2, 46], [14, 14], [34, 14], [46, 46]], rock);
+  poly(g, [[34, 14], [46, 46], [32, 46]], darken(rock, 0.25));
+  blob(g, 24, 46, 22, 3, darken(rock, 0.35));
+
+  // Crater and lava pool
+  blob(g, 24, 14, 11, 3.5, '#2a1a14');
+  blob(g, 24, 14.5, 8.5, 2.2, atk ? glow : lava);
+
+  // Lava streams that creep down the slopes
+  line(g, 15, 16, 11 - sh, 30, lava, 2.2);
+  line(g, 33, 16, 38 + sh, 28, lava, 2.2);
+  blob(g, 11 - sh, 31, 1.8, 1.8, glow);
+  blob(g, 38 + sh, 29, 1.8, 1.8, glow);
+
+  // Angry face: glowing eyes under heavy brows
+  rect(g, 17, 23, 5, 4, glow);
+  rect(g, 26, 23, 5, 4, glow);
+  rect(g, 19, 24, 2, 3, '#7a1a0a');
+  rect(g, 28, 24, 2, 3, '#7a1a0a');
+  line(g, 15, atk ? 19 : 20, 23, 24, '#1a0f0b', 2.4);
+  line(g, 33, atk ? 19 : 20, 25, 24, '#1a0f0b', 2.4);
+
+  // Molten mouth with jagged teeth
+  if (atk) {
+    rect(g, 16, 31, 16, 9, '#3a0a05');
+    rect(g, 18, 34, 12, 5, glow);
+    for (const x of [17, 21, 25, 29]) poly(g, [[x, 31], [x + 3, 31], [x + 1.5, 35]], '#f2e6d0');
+  } else {
+    rect(g, 17, 33, 14, 4, '#3a0a05');
+    rect(g, 18, 35, 12, 2, lava);
+    for (const x of [18, 22, 26]) poly(g, [[x, 33], [x + 3, 33], [x + 1.5, 36]], '#f2e6d0');
+  }
+
+  // Cracks glowing in the rock
+  line(g, 8, 40, 14, 36, lava, 1);
+  line(g, 36, 40, 41, 43, lava, 1);
+  if (alt) blob(g, 24, 41, 3, 1.4, lava);
+}
+
+type V = [number, number];
+
+interface Look {
+  skin: string;
+  cloth: string;
+  sleeve: string;
+  trim: string;
+  pants: string;
+  boots: string;
+}
+
+const mir24 = (pts: Array<[number, number]>): Array<[number, number]> => pts.map(([x, y]) => [48 - x, y]);
+
+// Point at distance t along direction d from h, shifted w sideways.
+const along = (h: V, d: V, t: number, w = 0): V => [h[0] + d[0] * t - d[1] * w, h[1] + d[1] * t + d[0] * w];
+
+// Draws legs, torso and both arms. Returns the weapon hand and the direction the weapon points.
+// `aim` overrides the weapon arm for class specials that hold the weapon a special way.
+function body(g: Grid, pose: Pose, look: Look, oy = 0, mounted = false, aim?: { hand: V; dir: V }): { hand: V; dir: V } {
+  const atk = pose === 'attack' || pose === 'special';
+  const slash = pose === 'slash';
+  const alt = pose === 'idle1';
+  if (!mounted) {
+    rect(g, 17, 36, 6, 8, look.pants);
+    rect(g, 25, 36, 6, 8, look.pants);
+    rect(g, 15.5, 43, 8, 3.5, look.boots);
+    rect(g, 24.5, 43, 8, 3.5, look.boots);
+  }
+  rect(g, 15, 23 + oy, 18, 14, look.cloth);
+  rect(g, 15, 34 + oy, 18, 2, look.trim);
+  blob(g, 15, 25 + oy, 3, 3, look.sleeve);
+  blob(g, 33, 25 + oy, 3, 3, look.sleeve);
+
+  const left: V = atk ? [10, 29 + oy] : slash ? [10, 22 + oy] : [11, (alt ? 33 : 34) + oy];
+  line(g, 15, 26 + oy, left[0], left[1], look.sleeve, 4.6);
+  blob(g, left[0], left[1] + 1, 2.3, 2.3, look.skin);
+
+  const hand: V = aim?.hand ?? (atk ? [37, 15 + oy] : slash ? [36, 30 + oy] : [38, (alt ? 33 : 34) + oy]);
+  line(g, 33, 26 + oy, hand[0], hand[1], look.sleeve, 4.6);
+  blob(g, hand[0], hand[1], 2.4, 2.4, look.skin);
+  if (slash) swoosh(g, oy);
+  return { hand, dir: aim?.dir ?? (atk ? [-0.65, 0.76] : slash ? [-0.96, -0.28] : [0.12, -0.99]) };
+}
+
+// Circular motion trail from angle a0 to a1 (degrees, 0 = right, 90 = down).
+function arcTrail(g: Grid, cx: number, cy: number, r: number, a0: number, a1: number, c: string, th: number): void {
+  let prev: V | null = null;
+  for (let a = a0; a <= a1; a += 5) {
+    const rad = (a * Math.PI) / 180;
+    const p: V = [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
+    if (prev) line(g, prev[0], prev[1], p[0], p[1], c, th);
+    prev = p;
+  }
+}
+
+// Trail on the right side, where a sideways slash came from.
+function swoosh(g: Grid, oy: number): void {
+  arcTrail(g, 24, 28 + oy, 19.5, -70, 25, '#eaf6ff', 1.8);
+  arcTrail(g, 24, 28 + oy, 17, -70, 25, '#9fd4ff', 1);
+}
+
+// Short lines that show something being hit hard on the right, where the boss stands.
+function impact(g: Grid, x: number, y: number, c = '#fff3b0'): void {
+  line(g, x, y - 5, x + 4, y - 7, c, 1.2);
+  line(g, x + 1, y, x + 6, y, c, 1.2);
+  line(g, x, y + 5, x + 4, y + 7, c, 1.2);
+}
+
+function head(g: Grid, pose: Pose, skin: string, oy = 0): void {
+  const atk = pose === 'attack' || pose === 'slash' || pose === 'special';
+  rect(g, 21, 19 + oy, 6, 4, darken(skin, 0.15));
+  blob(g, 24, 14 + oy, 6.5, 6.5, skin);
+  rect(g, 20, 13 + oy, 2, 2, '#111');
+  rect(g, 27, 13 + oy, 2, 2, '#111');
+  if (atk) {
+    line(g, 19, 11 + oy, 22.5, 13 + oy, '#2a1a14', 1.4);
+    line(g, 29, 11 + oy, 25.5, 13 + oy, '#2a1a14', 1.4);
+    rect(g, 22, 17.5 + oy, 4, 2, '#5a1020');
+  } else {
+    rect(g, 22, 18 + oy, 4, 1, '#7a3a30');
+  }
+}
+
+type WeaponKind = 'katana' | 'broadsword' | 'gladius' | 'scimitar' | 'axe' | 'pilum' | 'lance';
+
+function weapon(g: Grid, kind: WeaponKind, h: V, d: V): void {
+  const gold = '#e5b93a';
+  const P = (t: number, w = 0) => along(h, d, t, w);
+  const seg = (t0: number, t1: number, c: string, th: number) => {
+    const a = P(t0);
+    const b = P(t1);
+    line(g, a[0], a[1], b[0], b[1], c, th);
+  };
+  const guard = (t: number, half: number) => {
+    const a = P(t, -half);
+    const b = P(t, half);
+    line(g, a[0], a[1], b[0], b[1], gold, 1.6);
+  };
+
+  if (kind === 'axe') {
+    seg(-5, 24, '#6b4a2b', 1.9);
+    for (const s of [-1, 1]) poly(g, [P(14, s), P(12, s * 7), P(20, s * 7.5), P(22, s)], '#b9c3d6');
+    return;
+  }
+  if (kind === 'pilum') {
+    seg(-14, 7, '#6b4a2b', 1.5);
+    seg(7, 11, '#9aa5b8', 0.9);
+    poly(g, [P(10.5, -1.8), P(15, 0), P(10.5, 1.8)], '#dfe6f5');
+    return;
+  }
+  if (kind === 'lance') {
+    seg(-18, 12, '#c9a06a', 2.2);
+    poly(g, [P(1, -2.6), P(6, -0.9), P(6, 0.9), P(1, 2.6)], '#9aa5b8');
+    poly(g, [P(11, -1.6), P(16, 0), P(11, 1.6)], '#dfe6f5');
+    poly(g, [P(6, -1), P(9, -5), P(4, -4)], '#c0231a');
+    return;
+  }
+  seg(-4, 1.5, '#4a3320', 1.8);
+  if (kind === 'katana') {
+    const t = P(2);
+    blob(g, t[0], t[1], 1.6, 1.6, gold);
+    seg(2, 25, '#e8eef8', 1.3);
+  } else if (kind === 'broadsword') {
+    guard(1.5, 3.8);
+    seg(2, 25, '#dfe6f5', 2.6);
+    seg(3, 22, '#9aa5b8', 1);
+  } else if (kind === 'gladius') {
+    guard(1.5, 2.6);
+    seg(2, 17, '#dfe6f5', 2.6);
+  } else {
+    guard(1.5, 2.8);
+    let prev = P(2);
+    for (let t = 4; t <= 24; t += 2) {
+      const next = P(t, 3 * Math.sin((Math.PI * (t - 2)) / 22));
+      line(g, prev[0], prev[1], next[0], next[1], '#e8eef8', 2);
+      prev = next;
+    }
+  }
+}
+
+// Special: Samurai Slash, a sweeping cut that leaves a long red-and-white slash mark across the screen.
+function drawSamurai(g: Grid, pose: Pose): void {
+  const navy = '#2b2f45';
+  const gold = '#e5b93a';
+  const red = '#a8242c';
+  const sp = pose === 'special';
+  const aim = sp ? { hand: [36, 30] as V, dir: [-0.96, -0.28] as V } : undefined;
+  const { hand, dir } = body(g, pose, { skin: '#f0c8a0', cloth: red, sleeve: navy, trim: gold, pants: navy, boots: navy }, 0, false, aim);
+  rect(g, 8, 22, 8, 6, navy);
+  rect(g, 32, 22, 8, 6, navy);
+  rect(g, 8, 25, 8, 1, red);
+  rect(g, 32, 25, 8, 1, red);
+  rect(g, 16, 28, 16, 1, gold);
+  rect(g, 16, 31, 16, 1, gold);
+  const flare: Array<[number, number]> = [[16, 12], [13, 21], [18, 19]];
+  poly(g, flare, navy);
+  poly(g, mir24(flare), navy);
+  head(g, pose, '#f0c8a0');
+  blob(g, 24, 9, 8, 5, navy);
+  rect(g, 15, 11, 18, 2, navy);
+  const horn: Array<[number, number]> = [[23, 6], [16, -1], [20, 6]];
+  poly(g, horn, gold);
+  poly(g, mir24(horn), gold);
+  blob(g, 24, 8, 1.6, 1.6, gold);
+  weapon(g, 'katana', hand, dir);
+  if (sp) {
+    line(g, 46, 3, 30, 44, '#ffffff', 2.6);
+    line(g, 46.5, 4, 31, 44, '#ff3b4a', 1);
+    arcTrail(g, 24, 28, 21, -80, 40, '#ffd6dc', 1.4);
+  }
+}
+
+// Special: Shield Bash, the shield shoved forward to the right with the sword held high.
+function drawKnight(g: Grid, pose: Pose): void {
+  const steel = '#b8c1d3';
+  const sp = pose === 'special';
+  const aim = sp ? { hand: [40, 18] as V, dir: [0.12, -0.99] as V } : undefined;
+  const { hand, dir } = body(g, pose, { skin: '#f0c8a0', cloth: steel, sleeve: '#8b94a8', trim: '#e5b93a', pants: '#6b7385', boots: '#6b7385' }, 0, false, aim);
+  rect(g, 23, 25, 2, 9, '#c0231a');
+  rect(g, 20, 28, 8, 2, '#c0231a');
+  head(g, pose, '#f0c8a0');
+  rect(g, 17, 6, 14, 15, steel);
+  blob(g, 24, 7, 7.5, 3, steel);
+  rect(g, 19, 13, 10, 2, '#12141f');
+  for (const x of [21, 23, 25, 27]) put(g, x, 17, '#12141f');
+  poly(g, [[24, 6], [27, -2], [34, 3], [28, 8]], '#c0231a');
+  weapon(g, 'broadsword', hand, dir);
+  const sx = sp ? 22 : 0;
+  const sy = pose === 'attack' ? -2 : 0;
+  poly(g, [[1 + sx, 21 + sy], [14 + sx, 21 + sy], [14 + sx, 31 + sy], [7.5 + sx, 42 + sy], [1 + sx, 31 + sy]], '#2f5fc0');
+  rect(g, 7 + sx, 23 + sy, 2, 15, '#ffffff');
+  rect(g, 3 + sx, 27 + sy, 10, 2, '#ffffff');
+  if (sp) impact(g, 39, 31);
+}
+
+// Special: Spear Attack, a pilum thrust forward toward the boss.
+function drawRoman(g: Grid, pose: Pose): void {
+  const red = '#b3282d';
+  const gold = '#e5b93a';
+  const bronze = '#c58b3a';
+  const sp = pose === 'special';
+  const aim = sp ? { hand: [35, 27] as V, dir: [0.94, -0.34] as V } : undefined;
+  const { hand, dir } = body(g, pose, { skin: '#e6b98f', cloth: red, sleeve: red, trim: gold, pants: '#8b5a2b', boots: '#6b4a2b' }, 0, false, aim);
+  for (const y of [24, 27, 30]) rect(g, 15, y, 18, 2, '#b9c0cc');
+  for (let x = 15; x < 32; x += 3) rect(g, x, 36, 2, 5, '#8b5a2b');
+  head(g, pose, '#e6b98f');
+  blob(g, 24, 9, 7.5, 5, bronze);
+  rect(g, 16, 10, 16, 2, bronze);
+  rect(g, 17, 12, 3, 7, bronze);
+  rect(g, 28, 12, 3, 7, bronze);
+  poly(g, [[14, 8], [24, 0], [34, 8], [24, 5]], red);
+  // Scutum shield
+  const sy = pose === 'attack' ? -2 : 0;
+  rect(g, 2, 20 + sy, 12, 22, red);
+  rect(g, 2, 20 + sy, 12, 1, gold);
+  rect(g, 2, 41 + sy, 12, 1, gold);
+  rect(g, 2, 20 + sy, 1, 22, gold);
+  rect(g, 13, 20 + sy, 1, 22, gold);
+  blob(g, 8, 31 + sy, 2.4, 2.4, gold);
+  line(g, 8, 31 + sy, 4, 25 + sy, gold, 1.2);
+  line(g, 8, 31 + sy, 12, 25 + sy, gold, 1.2);
+  weapon(g, sp ? 'pilum' : 'gladius', hand, dir);
+  if (sp) {
+    for (const dy of [-3, 0, 3]) line(g, 14, 33 + dy, 20, 31 + dy, '#fff3b0', 0.8);
+  }
+}
+
+// Special: Whirlwind, the scimitar spun in a full circle around the warrior.
+function drawPersian(g: Grid, pose: Pose): void {
+  const gold = '#e5b93a';
+  const mail = '#8d96a8';
+  const sp = pose === 'special';
+  const aim = sp ? { hand: [38, 22] as V, dir: [0.28, 0.96] as V } : undefined;
+  const { hand, dir } = body(g, pose, { skin: '#c99668', cloth: '#1f8a8a', sleeve: '#1f8a8a', trim: gold, pants: '#7a2f6b', boots: '#4a3320' }, 0, false, aim);
+  rect(g, 15, 23, 18, 2, gold);
+  rect(g, 23, 25, 2, 10, gold);
+  blob(g, 24, 15, 8.2, 8.2, mail);
+  for (let y = 9; y < 23; y += 2) for (let x = 17 + (y % 4 === 1 ? 1 : 0); x < 32; x += 2) if (g[Math.round(y * S) * N + Math.round(x * S)] === mail) put(g, x, y, darken(mail, 0.3));
+  head(g, pose, '#c99668');
+  blob(g, 24, 19.5, 4.6, 3, '#1a1a1a');
+  rect(g, 21, 17, 6, 1, '#1a1a1a');
+  poly(g, [[17, 9], [24, -1], [31, 9]], '#c8d0de');
+  rect(g, 17, 8, 14, 2, gold);
+  blob(g, 24, 0.5, 1.2, 1.2, gold);
+  const sy = pose === 'attack' ? -2 : 0;
+  blob(g, 7, 31 + sy, 7.6, 7.6, gold);
+  blob(g, 7, 31 + sy, 6.4, 6.4, '#c0392b');
+  blob(g, 7, 31 + sy, 2.5, 2.5, gold);
+  weapon(g, 'scimitar', hand, dir);
+  if (sp) {
+    arcTrail(g, 24, 28, 21, 0, 360, '#b8fff4', 1.4);
+    arcTrail(g, 24, 28, 17.5, 30, 300, '#e9fffb', 0.9);
+  }
+}
+
+// Special: Lance Charge, the horse rears while the rider levels a lance at the boss.
+function drawKhan(g: Grid, pose: Pose): void {
+  const horse = '#7a4a2a';
+  const maneC = '#2a1a14';
+  const sp = pose === 'special';
+  const rear = pose === 'attack' || sp;
+  const alt = pose === 'idle1';
+
+  // Horse faces right, toward the boss: tail, back legs, body, neck, head and front legs
+  line(g, 7, 37, 2, 44, maneC, 2.4);
+  rect(g, 14, 42, 3, 5, darken(horse, 0.2));
+  rect(g, 9, 42 + (alt ? -1.5 : 0), 3, 5 + (alt ? 1.5 : 0), darken(horse, 0.2));
+  blob(g, 24, 39, 16, 6, horse);
+  blob(g, 12, 38, 6, 6, horse);
+  poly(g, [[36, 36], [42, 24], [36, 22], [31, 32]], horse);
+  blob(g, 41.5, 23, 3.4, 4.4, horse);
+  put(g, 42, 22, '#111');
+  poly(g, [[41, 19], [39, 16], [38, 20]], horse);
+  line(g, 36, 22, 32, 31, maneC, 2);
+  if (rear) {
+    line(g, 36, 40, 41, 34, horse, 3.2);
+    line(g, 31, 41, 35, 35, horse, 3.2);
+    blob(g, 42, 33, 1.8, 1.8, maneC);
+    blob(g, 36, 34, 1.8, 1.8, maneC);
+  } else {
+    rect(g, 34, 42 - (alt ? 2 : 0), 3, 5 + (alt ? 2 : 0), horse);
+    rect(g, 29, 42, 3, 5, horse);
+    rect(g, 34, 45, 3, 2, maneC);
+    rect(g, 29, 45, 3, 2, maneC);
+  }
+  rect(g, 18, 33, 12, 3, '#b3282d');
+
+  // Rider in lamellar armour with a fur-trimmed hat
+  const oy = -6;
+  const aim = sp ? { hand: [33, 18] as V, dir: [0.97, -0.26] as V } : undefined;
+  const { hand, dir } = body(g, pose, { skin: '#d9a273', cloth: '#7a5230', sleeve: '#2f6fb5', trim: '#e5b93a', pants: '#2f6fb5', boots: '#4a3320' }, oy, true, aim);
+  for (const y of [19, 22, 25, 28]) rect(g, 15, y, 18, 1, darken('#7a5230', 0.3));
+  head(g, pose, '#d9a273', oy);
+  line(g, 21, 11, 19.5, 14.5, '#1a1a1a', 1.2);
+  line(g, 27, 11, 28.5, 14.5, '#1a1a1a', 1.2);
+  blob(g, 24, 14, 1.4, 2.4, '#1a1a1a');
+  blob(g, 24, 2.5, 7, 4, '#b3282d');
+  blob(g, 24, 6, 8.6, 2.4, '#4a3a2a');
+  blob(g, 24, -1, 1.6, 1.6, '#e5b93a');
+  weapon(g, sp ? 'lance' : 'scimitar', hand, dir);
+  if (sp) {
+    blob(g, 4, 45, 3, 1.8, '#c9b79a');
+    blob(g, 9, 46, 2.2, 1.4, '#c9b79a');
+  }
+}
+
+// Special: Crushing Blow, the axe brought straight down so hard the ground cracks.
+function drawBarbarian(g: Grid, pose: Pose): void {
+  const skin = '#d9a273';
+  const hair = '#c4501a';
+  const fur = '#8a6a45';
+  const sp = pose === 'special';
+  const aim = sp ? { hand: [34, 20] as V, dir: [0.2, 0.98] as V } : undefined;
+  if (sp) {
+    line(g, 38, 46, 31, 41, '#3a2a1a', 1.2);
+    line(g, 38, 46, 46, 41, '#3a2a1a', 1.2);
+    line(g, 38, 46, 44, 47, '#3a2a1a', 1.2);
+    for (const [x, y] of [[30, 38], [45, 37], [42, 34], [33, 35]] as V[]) blob(g, x, y, 1.3, 1.3, '#8a7a66');
+  }
+  const { hand, dir } = body(g, pose, { skin, cloth: skin, sleeve: skin, trim: '#5a3a22', pants: '#6b4a2b', boots: '#5a3a22' }, 0, false, aim);
+  blob(g, 20, 28, 3.6, 2.6, lighten(skin, 0.18));
+  blob(g, 28, 28, 3.6, 2.6, lighten(skin, 0.18));
+  line(g, 24, 25, 24, 33, darken(skin, 0.25), 1);
+  rect(g, 18, 31, 3, 1, darken(skin, 0.25));
+  rect(g, 27, 31, 3, 1, darken(skin, 0.25));
+  rect(g, 16, 36, 16, 6, '#6b4a2b');
+  rect(g, 16, 36, 16, 2, '#c9b79a');
+  blob(g, 13, 22, 6.5, 3.6, fur);
+  for (const x of [8, 11, 14, 17]) poly(g, [[x, 24], [x + 1.5, 28], [x + 3, 24]], fur);
+  blob(g, 24, 15, 8.5, 9, hair);
+  head(g, pose, skin);
+  blob(g, 24, 7.5, 7.5, 3, hair);
+  blob(g, 24, 19.5, 5, 3.6, hair);
+  rect(g, 19, 15, 2, 1, '#c0231a');
+  rect(g, 27, 15, 2, 1, '#c0231a');
+  weapon(g, 'axe', hand, dir);
+  if (sp) impact(g, 42, 40, '#ffd23f');
+}
+
+const BOSS_DRAW: Record<string, (g: Grid, pose: Pose) => void> = {
   'raging-bull': drawBull,
   'angry-triathlete': drawTriathlete,
   robot: drawRobot,
   hydra: drawHydra,
   dragon: drawDragon,
   'king-tornado': drawKing,
+  'volcano-head': drawVolcano,
 };
 
-export const SPRITE_IDS = Object.keys(DRAW);
+const AVATAR_DRAW: Record<string, (g: Grid, pose: Pose) => void> = {
+  samurai: drawSamurai,
+  knight: drawKnight,
+  roman: drawRoman,
+  persian: drawPersian,
+  khan: drawKhan,
+  barbarian: drawBarbarian,
+};
+
+const DRAW = { ...BOSS_DRAW, ...AVATAR_DRAW };
+
+export const SPRITE_IDS = Object.keys(BOSS_DRAW);
+export const AVATAR_SPRITE_IDS = Object.keys(AVATAR_DRAW);
 
 const cache = new Map<string, Pixels>();
 

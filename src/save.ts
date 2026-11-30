@@ -1,5 +1,5 @@
 import Decimal from 'break_infinity.js';
-import { BOSS_BY_ID, CONFIG, SKILL_BY_ID, UPGRADES, WEAPON_BY_ID } from './config';
+import { AVATAR_BY_ID, BOSS_BY_ID, CONFIG, DEFAULT_AVATAR, SKILL_BY_ID, UPGRADES, WEAPON_BY_ID } from './config';
 import type { GameState } from './state';
 import { emptyUpgrades, emptyWeapons, freshBossLevels } from './state';
 
@@ -150,7 +150,11 @@ export function parseSave(raw: string): GameState {
     diamonds: dec(data.diamonds),
     prestigeCount: int(data.prestigeCount, 0),
     skills,
-    settings: { muted: settings.muted },
+    // Saves from before avatars existed have no avatar; unknown ids fall back to the default too.
+    settings: {
+      muted: settings.muted,
+      avatar: typeof settings.avatar === 'string' && AVATAR_BY_ID.has(settings.avatar) ? settings.avatar : DEFAULT_AVATAR,
+    },
   };
 }
 

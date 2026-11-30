@@ -54,6 +54,7 @@ export const CONFIG = {
   playerBaseHp: 200,
   // Growth is per boss level. Each boss levels about 1/6 as fast as the player (6 bosses),
   // so these are the old per-player-level rates (1.25, 1.18, 1.2) compounded over 6.
+    // The roster has since grown to 7; the rates were left unchanged.
   bossHpBase: 50,
   bossHpGrowth: 3.8,
   bossDamageBase: 2,
@@ -90,7 +91,44 @@ export const BOSSES: BossDef[] = [
   { id: 'king-tornado', name: 'The KING Tornado', emoji: '👑🌪️', n: 2, hpMult: 4.0, dmgMult: 2.0 },
   { id: 'angry-triathlete', name: 'Angry Triathlete', emoji: '🏊', n: 4, hpMult: 2.0, dmgMult: 1.6 },
   { id: 'raging-bull', name: 'Raging Bull', emoji: '🐂', n: 3, hpMult: 1.8, dmgMult: 2.0 },
+  { id: 'volcano-head', name: 'Volcano Head', emoji: '🌋', n: 4, hpMult: 2.2, dmgMult: 1.8 },
 ];
+
+export type AvatarPose = 'attack' | 'slash' | 'special';
+
+export interface AvatarMove {
+  id: 'slash' | 'jump' | 'special';
+  name: string;
+  pose: AvatarPose;
+}
+
+export interface AvatarDef {
+  id: string;
+  name: string;
+  emoji: string;
+  special: string;
+}
+
+export const AVATARS: AvatarDef[] = [
+  { id: 'samurai', name: 'Samurai Warrior', emoji: '🥷', special: 'Samurai Slash' },
+  { id: 'knight', name: 'Medieval Knight', emoji: '🛡️', special: 'Shield Bash' },
+  { id: 'roman', name: 'Roman Soldier', emoji: '🏛️', special: 'Spear Attack' },
+  { id: 'persian', name: 'Persian Warrior', emoji: '🏹', special: 'Whirlwind' },
+  { id: 'khan', name: 'Genghis Khan Cavalryman', emoji: '🐎', special: 'Lance Charge' },
+  { id: 'barbarian', name: 'Barbarian', emoji: '🪓', special: 'Crushing Blow' },
+];
+
+export const DEFAULT_AVATAR = 'knight';
+
+// Every avatar rotates through these moves, one per click: Slash, Jump Attack, then its class special.
+export function avatarMoves(avatarId: string): AvatarMove[] {
+  const def = AVATARS.find((a) => a.id === avatarId) ?? AVATARS.find((a) => a.id === DEFAULT_AVATAR)!;
+  return [
+    { id: 'slash', name: 'Slash', pose: 'slash' },
+    { id: 'jump', name: 'Jump Attack', pose: 'attack' },
+    { id: 'special', name: def.special, pose: 'special' },
+  ];
+}
 
 export const WEAPONS: WeaponDef[] = [
   { id: 'sword', name: 'Sword', emoji: '🗡️', baseDamage: 1, basePrice: 10, startsUnlocked: true },
@@ -149,6 +187,7 @@ export const SKILLS: SkillDef[] = [
 ];
 
 export const BOSS_BY_ID = new Map(BOSSES.map((b) => [b.id, b]));
+export const AVATAR_BY_ID = new Map(AVATARS.map((a) => [a.id, a]));
 export const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 export const UPGRADE_BY_ID = new Map(UPGRADES.map((u) => [u.id, u]));
 export const SKILL_BY_ID = new Map(SKILLS.map((s) => [s.id, s]));

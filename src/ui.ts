@@ -1,4 +1,5 @@
 import {
+  AVATARS,
   BOSS_BY_ID,
   CONFIG,
   SKILLS,
@@ -9,7 +10,7 @@ import {
 } from './config';
 import { AudioPlayer, type Sound } from './audio';
 import { fmt, fmtPct } from './format';
-import { SpriteView } from './spriteview';
+import { AvatarView, SpriteView, drawAvatarThumbs } from './spriteview';
 import {
   baseBossDamage,
   buySkill,
@@ -68,6 +69,7 @@ export class Game {
   private readonly audio = new AudioPlayer();
   private readonly root: HTMLElement;
   private readonly sprite: SpriteView;
+  private readonly avatar: AvatarView;
   private toastTimer = 0;
 
   constructor(
@@ -81,6 +83,8 @@ export class Game {
     this.audio.muted = state.settings.muted;
     this.buildShell();
     this.sprite = new SpriteView(el<HTMLCanvasElement>(this.root, '#boss-sprite'));
+    this.avatar = new AvatarView(el<HTMLCanvasElement>(this.root, '#avatar-sprite'));
+    this.buildAvatarPicker();
     this.bindEvents();
     this.renderAll();
     if (startMessage) this.toast(startMessage, 'bad', 8000);
@@ -118,14 +122,24 @@ export class Game {
       <main>
         <section id="panel-fight" role="tabpanel">
           <div class="arena" id="arena">
-            <div class="boss-name" id="boss-name" data-testid="boss-name"></div>
-            <button class="boss" id="boss" data-testid="boss" aria-label="Attack the boss"><div class="sprite-wrap"><canvas id="boss-sprite" class="sprite" data-testid="boss-sprite" role="img" aria-label="Boss sprite"></canvas></div></button>
+            <div class="stage">
+              <div class="fighter boss-side">
+                <div class="boss-name fighter-name" id="boss-name" data-testid="boss-name"></div>
+                <button class="boss" id="boss" data-testid="boss" aria-label="Attack the boss"><div class="sprite-wrap"><canvas id="boss-sprite" class="sprite" data-testid="boss-sprite" role="img" aria-label="Boss sprite"></canvas></div></button>
+              </div>
+              <div class="fighter player-side">
+                <div class="fighter-name" id="avatar-name" data-testid="avatar-name"></div>
+                <div class="avatar-flip"><div class="avatar-wrap" id="avatar-wrap"><canvas id="avatar-sprite" class="avatar-sprite" data-testid="avatar-sprite" role="img" aria-label="Your avatar"></canvas></div></div>
+              </div>
+            </div>
             <div class="floats" id="floats" aria-hidden="true"></div>
             <div class="bar boss-bar"><div class="fill" id="boss-fill"></div><span id="boss-hp" data-testid="boss-hp"></span></div>
             <div class="attack-info" id="attack-info" data-testid="attack-info"></div>
             <div class="bar player-bar"><div class="fill" id="player-fill"></div><span id="player-hp" data-testid="player-hp"></span></div>
           </div>
           <ul class="stats" id="stats"></ul>
+          <h2>Choose your avatar</h2>
+          <div class="avatars" id="avatars" role="group" aria-label="Choose your avatar"></div>
         </section>
 
         <section id="panel-shop" role="tabpanel" hidden>
@@ -181,6 +195,24 @@ export class Game {
           </div>
         </form>
       </dialog>`;
+  }
+
+  private buildAvatarPicker(): void {
+    const box = el(this.root, '#avatars');
+    box.innerHTML = AVATARS.map(
+      (a) => `<button class="avatar-choice" data-avatar="${a.id}" data-testid="avatar-${a.id}" aria-pressed="false">
+        <canvas width="96" height="96" aria-hidden="true"></canvas><span>${a.emoji} ${a.name}</span><small>Special: ${a.special}</small></button>`,
+    ).join('');
+    box.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-avatar]');
+      if (!btn || btn.dataset.avatar === this.state.settings.avatar) return;
+      this.state.settings.avatar = btn.dataset.avatar!;
+      this.save();
+      this.renderAll();
+    });
+    const thumbs = new Map<string, HTMLCanvasElement>();
+    box.querySelectorAll<HTMLButtonElement>('[data-avatar]').forEach((b) => thumbs.set(b.dataset.avatar!, el<HTMLCanvasElement>(b, 'canvas')));
+    drawAvatarThumbs(thumbs);
   }
 
   private bindEvents(): void {
@@ -245,12 +277,15 @@ export class Game {
 
     this.spawnFloat(`-${fmt(result.damage)}`, result.crit ? 'crit' : 'hit');
     this.sprite.hit();
+    const move = this.avatar.strike();
+    if (move) this.spawnFloat(`${move.name}!`, 'move');
     if (motion) this.pulse(el(this.root, '#boss'), 'hit-flash');
     this.play(result.crit ? 'crit' : 'hit');
 
     if (result.taken) {
       this.spawnFloat(`-${fmt(result.taken)} HP`, 'taken');
       this.sprite.attack();
+      this.avatar.hurt();
       if (motion) this.pulse(el(this.root, '#arena'), 'red-flash');
       this.play('bossHit');
     }
@@ -268,6 +303,7 @@ export class Game {
         'bad',
       );
       this.play('defeat');
+      this.avatar.die();
       this.save();
     }
     this.renderAll();
@@ -298,6 +334,7 @@ export class Game {
     clearSave(this.storage);
     const fresh = createInitialState(this.rng);
     fresh.settings.muted = this.state.settings.muted;
+    fresh.settings.avatar = this.state.settings.avatar;
     Object.assign(this.state, fresh);
     this.save();
     this.renderAll();
@@ -372,14 +409,16 @@ export class Game {
     this.toastTimer = window.setTimeout(() => (box.hidden = true), ms);
   }
 
-  private spawnFloat(text: string, kind: 'hit' | 'crit' | 'taken'): void {
+  private spawnFloat(text: string, kind: 'hit' | 'crit' | 'taken' | 'move'): void {
     if (prefersReducedMotion()) return;
     const layer = el(this.root, '#floats');
     while (layer.childElementCount >= MAX_FLOATS) layer.firstElementChild?.remove();
     const node = document.createElement('span');
     node.className = `float ${kind}`;
     node.textContent = text;
-    node.style.left = `${20 + Math.random() * 60}%`;
+    // Damage to the boss floats over the boss (left), damage to you and your move name over your avatar (right).
+    const left = kind === 'move' ? 62 : kind === 'taken' ? 62 + Math.random() * 20 : 10 + Math.random() * 35;
+    node.style.left = `${left}%`;
     node.addEventListener('animationend', () => node.remove());
     layer.appendChild(node);
   }
@@ -431,6 +470,15 @@ export class Game {
 
     el(this.root, '#boss-name').textContent = `${boss.name} · Level ${s.boss.level}`;
     this.sprite.setBoss(boss.id);
+    this.avatar.setAvatar(s.settings.avatar);
+    this.root.querySelectorAll<HTMLButtonElement>('[data-avatar].avatar-choice').forEach((b) => {
+      const chosen = b.dataset.avatar === s.settings.avatar;
+      b.setAttribute('aria-pressed', String(chosen));
+      b.classList.toggle('active', chosen);
+    });
+    const chosenAvatar = AVATARS.find((a) => a.id === s.settings.avatar);
+    el(this.root, '#avatar-name').textContent = `${chosenAvatar?.name ?? 'You'} · Level ${s.level}`;
+    el(this.root, '#avatar-sprite').setAttribute('aria-label', `Your avatar: ${chosenAvatar?.name ?? ''}`);
     el(this.root, '#boss').setAttribute('aria-label', `Attack ${boss.name}`);
     const bossPct = Math.max(0, s.boss.hp.div(s.boss.maxHp).toNumber()) * 100;
     el(this.root, '#boss-fill').style.width = `${bossPct}%`;

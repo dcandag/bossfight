@@ -9,6 +9,8 @@ Values are placeholders. N = the boss counter-attacks every Nth click (ADR-0004)
 | 3 | Dragon | 🐉 | 5 | 2.5 | 2.5 | Slow, hits very hard |
 | 4 | The KING Tornado | 👑🌪️ | 2 | 4.0 | 2.0 | Toughest and fast: hits every 2nd click, biggest payout |
 | 5 | Angry Triathlete | 🏊 | 4 | 2.0 | 1.6 | Always angry: swim goggles and fins, bike helmet and bicycle, running bib. Steady, hard-hitting endurance fighter |
+| 6 | Raging Bull | 🐂 | 3 | 1.8 | 2.0 | Fast, hard-hitting brute (ADR-0039) |
+| 7 | Volcano Head | 🌋 | 4 | 2.2 | 1.8 | Smoking lava-faced mountain that erupts (ADR-0044) |
 
 Source: names given by the user (The KING Tornado, Hydra, Robot, Dragon, Angry Triathlete). The roster ships with these 5 (ADR-0036, ADR-0038). More can be added later in `src/config.ts`.
 

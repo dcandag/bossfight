@@ -1,5 +1,5 @@
 import Decimal from 'break_infinity.js';
-import { BOSSES, UPGRADES, WEAPONS, CONFIG, type UpgradeId } from './config';
+import { BOSSES, DEFAULT_AVATAR, UPGRADES, WEAPONS, CONFIG, type UpgradeId } from './config';
 
 export interface BossState {
   id: string;
@@ -26,7 +26,7 @@ export interface GameState {
   diamonds: Decimal;
   prestigeCount: number;
   skills: Record<string, number>;
-  settings: { muted: boolean };
+  settings: { muted: boolean; avatar: string };
 }
 
 export type Rng = () => number;
@@ -60,6 +60,6 @@ export function createBlankState(): GameState {
     diamonds: new Decimal(0),
     prestigeCount: 0,
     skills: {},
-    settings: { muted: false },
+    settings: { muted: false, avatar: DEFAULT_AVATAR },
   };
 }

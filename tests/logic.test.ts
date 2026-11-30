@@ -1,8 +1,9 @@
 import Decimal from 'break_infinity.js';
 import { describe, expect, it } from 'vitest';
-import { CONFIG, SKILLS } from '../src/config';
+import { AVATAR_BY_ID, AVATARS, BOSS_BY_ID, CONFIG, DEFAULT_AVATAR, SKILLS, avatarMoves } from '../src/config';
 import { fmt } from '../src/format';
 import {
+  baseBossHp,
   buySkill,
   buyUpgrade,
   buyWeapon,
@@ -429,6 +430,87 @@ describe('prestige', () => {
     state.skills['eco-start'] = 2;
     prestige(state, rng());
     expect(state.money.toNumber()).toBe(1000);
+  });
+});
+
+describe('avatars', () => {
+  it('offers the six requested avatars and a new game uses the default', () => {
+    expect(AVATARS.map((a) => a.id)).toEqual(['samurai', 'knight', 'roman', 'persian', 'khan', 'barbarian']);
+    expect(AVATAR_BY_ID.has(DEFAULT_AVATAR)).toBe(true);
+    expect(fresh().settings.avatar).toBe(DEFAULT_AVATAR);
+  });
+
+  it('the chosen avatar survives save, load and export/import', () => {
+    for (const { id } of AVATARS) {
+      const state = fresh();
+      state.settings.avatar = id;
+      expect(parseSave(serialize(state)).settings.avatar).toBe(id);
+      expect(importSave(exportSave(state))?.settings.avatar).toBe(id);
+    }
+  });
+
+  it('a save from before avatars existed loads with the default avatar', () => {
+    const old = JSON.parse(serialize(fresh()));
+    delete old.settings.avatar;
+    expect(parseSave(JSON.stringify(old)).settings.avatar).toBe(DEFAULT_AVATAR);
+  });
+
+  it('an unknown avatar id falls back to the default instead of corrupting the save', () => {
+    const data = JSON.parse(serialize(fresh()));
+    data.settings.avatar = 'ninja-turtle';
+    expect(parseSave(JSON.stringify(data)).settings.avatar).toBe(DEFAULT_AVATAR);
+  });
+
+  it('every avatar has a combo of Slash, Jump Attack and its own class special', () => {
+    const specials = AVATARS.map((a) => {
+      const moves = avatarMoves(a.id);
+      expect(moves.map((m) => m.id)).toEqual(['slash', 'jump', 'special']);
+      expect(moves.map((m) => m.name).slice(0, 2)).toEqual(['Slash', 'Jump Attack']);
+      expect(moves[2].pose).toBe('special');
+      return moves[2].name;
+    });
+    expect(new Set(specials).size).toBe(AVATARS.length);
+    expect(avatarMoves('samurai')[2].name).toBe('Samurai Slash');
+    expect(avatarMoves('roman')[2].name).toBe('Spear Attack');
+    expect(avatarMoves('barbarian')[2].name).toBe('Crushing Blow');
+  });
+
+  it('prestige keeps the chosen avatar', () => {
+    const state = fresh();
+    state.settings.avatar = 'barbarian';
+    state.bestLevel = 20;
+    prestige(state, rng());
+    expect(state.settings.avatar).toBe('barbarian');
+  });
+});
+
+describe('volcano head', () => {
+  it('is on the roster with its own stats and a save slot for its level', () => {
+    const volcano = BOSS_BY_ID.get('volcano-head');
+    expect(volcano).toMatchObject({ name: 'Volcano Head', n: 4 });
+    expect(fresh().bossLevels['volcano-head']).toBe(1);
+  });
+
+  it('can be picked, and spawns at its own level with scaled HP', () => {
+    const state = fresh();
+    state.bossLevels['volcano-head'] = 3;
+    const volcano = BOSS_BY_ID.get('volcano-head')!;
+    let seen = false;
+    for (let i = 0; i < 200 && !seen; i++) {
+      spawnBoss(state, mulberry32(i));
+      seen = state.boss.id === 'volcano-head';
+    }
+    expect(seen).toBe(true);
+    expect(state.boss.level).toBe(3);
+    expect(state.boss.maxHp.eq(baseBossHp(3).mul(volcano.hpMult))).toBe(true);
+  });
+
+  it('counter-attacks every 4th click', () => {
+    const state = fresh();
+    state.boss = { id: 'volcano-head', level: 1, hp: new Decimal(1e12), maxHp: new Decimal(1e12), turn: 0 };
+    const rolls = [0, 1, 2, 3].map(() => performClick(state, rng()).taken !== undefined);
+    expect(rolls.filter(Boolean)).toHaveLength(1);
+    expect(rolls[3]).toBe(true);
   });
 });
 
